@@ -5,6 +5,9 @@ import { checkConnection, getDiagramType, nodeTypeOf, relationshipTypeOf, type A
 import { align, groupSelection, zOrder, type Alignment } from "./actions";
 import { CHART_KINDS, columnIndex, specOf } from "../../diagram-types/charts";
 import { DatasetEditor } from "./DatasetEditor";
+import { LatticeLinks } from "./LatticeLinks";
+import { MAX_PUBLISHED } from "../../integrations/vdk/store";
+import { useAxiom } from "../document-manager/context";
 import { useApply, useEditor, useSnapshot } from "./EditorContext";
 
 /** A text field that commits on blur or Enter, so one edit is one undo step. */
@@ -125,9 +128,40 @@ function IssueList({ doc, ids }: { doc: AxiomDocument; ids: string[] }) {
   );
 }
 
+/** Publication and Lattice links for one entity. Publishing saves at once so the element appears in Lattice. */
+function LatticeSection({ entityId }: { entityId: string }) {
+  const { doc, published, save, publishError } = useSnapshot();
+  const { session, canWrite } = useEditor();
+  const { apply } = useApply();
+  const { confirm } = useAxiom();
+  const entity = doc.entities[entityId]!;
+  const recordId = published[entityId];
+  const count = Object.values(doc.entities).filter((e) => e.published).length;
+  const full = !entity.published && count >= MAX_PUBLISHED;
+  return (
+    <details className="insp-section" open={Boolean(entity.published)}>
+      <summary className="insp-heading">Lattice</summary>
+      <label className="check">
+        <input type="checkbox" checked={entity.published === true} disabled={!canWrite || full}
+          onChange={async (e) => {
+            const on = e.target.checked;
+            // Core removes a record's links when it stops being published, and undo cannot bring them back.
+            if (!on && recordId && !(await confirm("Remove this element from Lattice? Its Lattice links are deleted too."))) return;
+            if (apply([{ op: "entity.update", id: entity.id, patch: { published: on } }], on ? "Publish to Lattice" : "Unpublish from Lattice")) void session.save();
+          }} />
+        Show in Lattice as its own element
+      </label>
+      <p className="muted small">{full ? `A diagram can publish up to ${MAX_PUBLISHED} elements.` : "Published elements can be linked to tasks, events, competitions and app records, and searched across the workspace."}</p>
+      {entity.published && (recordId
+        ? <LatticeLinks recordId={recordId} subject={entity.name} />
+        : <p className="muted small" role="status">{publishError ? `Not published yet: ${publishError}` : save === "saved" ? "Publishing…" : "Appears in Lattice after the next save."}</p>)}
+    </details>
+  );
+}
+
 export function Inspector() {
   const { doc } = useSnapshot();
-  const { selection, canWrite, pageId, setSelection } = useEditor();
+  const { selection, canWrite, pageId, setSelection, session } = useEditor();
   const { apply, operations } = useApply();
   const type = getDiagramType(doc.type);
   const ro = !canWrite;
@@ -205,6 +239,7 @@ export function Inspector() {
           <summary className="insp-heading">Appearance</summary>
           <StyleEditor style={placement.style} disabled={ro} onChange={(style) => apply([{ op: "placement.update", id: placement.id, patch: { style } }], "Restyle")} />
         </details>
+        <LatticeSection entityId={entity.id} />
         <details className="insp-section">
           <summary className="insp-heading">Ports ({entity.ports.length})</summary>
           <Fields fields={[{ key: "ports", label: "Ports", kind: "list", addLabel: "Add port", item: [{ key: "name", label: "Name", kind: "text" }, { key: "direction", label: "Direction", kind: "select", options: ["in", "out", "inout"] }, { key: "dataType", label: "Data type", kind: "text" }] }]}
@@ -338,6 +373,10 @@ export function Inspector() {
           )}
         </section>
       )}
+      <details className="insp-section">
+        <summary className="insp-heading">Lattice links</summary>
+        <LatticeLinks recordId={session.recordId} subject={doc.title} />
+      </details>
       <section className="insp-section">
         <h3 className="insp-heading">Grid</h3>
         <label className="check"><input type="checkbox" checked={doc.view.grid.enabled} disabled={ro} onChange={(e) => apply([{ op: "document.update", patch: { view: { grid: { ...doc.view.grid, enabled: e.target.checked } } } }], "Grid")} />Show grid</label>

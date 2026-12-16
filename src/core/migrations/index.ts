@@ -50,3 +50,6 @@ export function migrateDocument(
   }
   return { doc: parse(working), from, migrated: from !== current };
 }
+
+// Version 2 only adds the optional `published` flag on entities, so version 1 documents are valid as they are.
+registerMigration(1, (raw) => raw);

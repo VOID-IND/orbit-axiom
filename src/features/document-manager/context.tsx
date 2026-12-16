@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { DocumentStore } from "../../integrations/vdk/store";
+import type { LatticeApi } from "../../integrations/vdk/lattice";
 
 export interface AxiomContext {
   store: DocumentStore;
@@ -11,6 +12,8 @@ export interface AxiomContext {
   notify: (message: string, tone?: "info" | "success" | "error") => void;
   /** Saves bytes through the host, which asks the user to confirm. Resolves false when declined. */
   download: (name: string, bytes: ArrayBuffer) => Promise<boolean>;
+  /** Links to the rest of the workspace through VOID Lattice. */
+  lattice: LatticeApi;
   /** Asks the user in trusted host chrome. Resolves false when declined or unsupported. */
   confirm: (message: string) => Promise<boolean>;
   /** Per-user slots kept by the host: `preferences` (16 KiB) and `recovery` (128 KiB, kept for 24 hours). */

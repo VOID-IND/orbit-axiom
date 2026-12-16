@@ -1,6 +1,6 @@
 # AXIOM feature and format compatibility
 
-AXIOM version 0.2.0, milestone 3 (diagram engines). The matrix lists what works today. Everything else is marked as
+AXIOM version 0.3.0, milestone 4 (VOID integration). Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
 planned or blocked and is not shown as working in the app.
 
 Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
@@ -70,9 +70,11 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Project-tab diagrams hosted in their project | Works (Core partition) |
 | Link diagrams to projects and research from Lattice | Works (tested link, relink, unlink) |
 | Lattice "Open record" opens the diagram | Works |
-| In-app relationship inspector and editing | Planned [M4] (`host.graph`) |
-| Publishing selected internal entities to Lattice | Planned [M4] (child collections) |
-| Links to tasks, events and competitions | Planned [M4] |
+| Lattice links for a diagram and for each published element, edited in the inspector, with stale changes detected | Works (tested in Core) |
+| Publishing selected elements to Lattice as `orbit.axiom.element` nodes, renamed with the element | Works (tested in Core), up to 200 per diagram |
+| Links to tasks, calendar events, competitions and app records | Works (tested with a task and an app record) |
+| Lattice element links open the diagram with that element selected | Works (tested in Core) |
+| Trash and archive keep published elements and their links; permanent delete removes them | Works (tested in Core) |
 | Custom relationship predicates in Lattice | Blocked (G6) |
 | MCP read access | Planned [M5] (`action.v1` get and query) |
 | MCP editing through AXIOM's rules | Blocked (G1) |

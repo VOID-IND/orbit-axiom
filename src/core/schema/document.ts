@@ -2,7 +2,8 @@ import { z } from "zod";
 import { LIMITS } from "./limits";
 import { ID_PATTERN } from "./ids";
 
-export const CURRENT_SCHEMA_VERSION = 1;
+/** Version 2 added `published` on entities. */
+export const CURRENT_SCHEMA_VERSION = 2;
 
 // ── primitives ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -72,6 +73,8 @@ export const EntitySchema = z
     description: Text.optional(),
     ports: z.array(PortSchema).max(LIMITS.maxPortsPerEntity),
     attrs: Attrs,
+    /** Shown in VOID Lattice as its own linkable element. */
+    published: z.boolean().optional(),
   })
   .strict();
 

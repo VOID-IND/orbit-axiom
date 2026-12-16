@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AXIOM published element",
+  "description": "One record per diagram element that its author published to VOID Lattice. The parent is the document's index record.",
+  "type": "object",
+  "required": [
+    "parentId",
+    "doc",
+    "entityId",
+    "title",
+    "kind",
+    "shared"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "parentId": {
+      "type": "string",
+      "minLength": 36,
+      "maxLength": 36
+    },
+    "doc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "entityId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "diagram": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "shared": {
+      "type": "boolean"
+    }
+  }
+}

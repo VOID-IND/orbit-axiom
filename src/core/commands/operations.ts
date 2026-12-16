@@ -29,6 +29,7 @@ const EntityPatch = z.object({
   description: EntitySchema.shape.description,
   attrs: EntitySchema.shape.attrs.optional(),
   ports: z.array(NewPort).optional(),
+  published: z.boolean().optional(),
 }).strict();
 
 const RelationshipCreate = RelationshipSchema.omit({ id: true, direction: true, attrs: true }).extend({

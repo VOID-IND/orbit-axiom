@@ -1,3 +1,4 @@
+import { CURRENT_SCHEMA_VERSION } from "../../src/core/schema/document";
 import { describe, expect, it } from "vitest";
 import { createThumbnail } from "../../src/core/document-model/thumbnail";
 import { registerMigration, unregisterMigration, migrateDocument, UnsupportedVersionError } from "../../src/core/migrations";
@@ -132,28 +133,34 @@ describe("document codec", () => {
 describe("migrations", () => {
   it("refuses documents from a newer version and unreadable versions", () => {
     const doc = chain(1);
-    expect(() => migrateDocument({ ...doc, schemaVersion: 2 })).toThrow(UnsupportedVersionError);
+    expect(() => migrateDocument({ ...doc, schemaVersion: CURRENT_SCHEMA_VERSION + 1 })).toThrow(UnsupportedVersionError);
     expect(() => migrateDocument({ ...doc, schemaVersion: "1" })).toThrow(UnsupportedVersionError);
     expect(() => migrateDocument(null)).toThrow(UnsupportedVersionError);
   });
 
+  it("opens version 1 documents as version 2", () => {
+    const out = migrateDocument({ ...chain(2), schemaVersion: 1 });
+    expect(out).toMatchObject({ from: 1, migrated: true });
+    expect(out.doc.schemaVersion).toBe(2);
+  });
+
   it("runs registered steps in order and tags each step's version", () => {
-    registerMigration(1, (raw) => ({ ...raw, description: `${String(raw.description)}+1` }));
-    registerMigration(2, (raw) => ({ ...raw, description: `${String(raw.description)}+2` }));
+    const base = CURRENT_SCHEMA_VERSION;
+    registerMigration(base, (raw) => ({ ...raw, description: `${String(raw.description)}+1` }));
+    registerMigration(base + 1, (raw) => ({ ...raw, description: `${String(raw.description)}+2` }));
     try {
-      const doc = chain(1);
-      const out = migrateDocument({ ...doc, description: "d" }, 3, (raw) => raw as never);
+      const out = migrateDocument({ ...chain(1), description: "d" }, base + 2, (raw) => raw as never);
       expect(out.doc.description).toBe("d+1+2");
-      expect(out.doc.schemaVersion).toBe(3);
+      expect(out.doc.schemaVersion).toBe(base + 2);
       expect(out.migrated).toBe(true);
     } finally {
-      unregisterMigration(1);
-      unregisterMigration(2);
+      unregisterMigration(base);
+      unregisterMigration(base + 1);
     }
   });
 
   it("fails when a step is missing instead of skipping it", () => {
-    expect(() => migrateDocument({ ...chain(1), schemaVersion: 1 }, 2, (raw) => raw as never)).toThrow(/No migration/);
+    expect(() => migrateDocument(chain(1), CURRENT_SCHEMA_VERSION + 1, (raw) => raw as never)).toThrow(/No migration/);
   });
 });
 

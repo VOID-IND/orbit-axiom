@@ -65,7 +65,14 @@ export interface DocumentSummary {
 export interface LoadedDocument {
   recordId: string;
   doc: AxiomDocument;
+  /** Lattice record ids of published entities, by entity id. */
+  published?: Record<string, string>;
+  /** Set when the document saved but its published entities could not be updated in Lattice. */
+  publishError?: string;
 }
+
+/** At most this many entities of one document appear in Lattice. */
+export const MAX_PUBLISHED = 200;
 
 export class ConflictError extends Error {
   constructor(message = "This document changed elsewhere since you opened it. Reload it to continue.") {
@@ -109,6 +116,8 @@ export interface StorageApi {
 const DOCS = "documents";
 const CHUNKS = "chunks";
 const HISTORY = "history";
+/** Child records that make published entities visible in Lattice. Their parent is the document's index record. */
+const ENTITIES = "entities";
 /** Revision log entries kept per document. Older ones are removed on save. */
 export const HISTORY_LIMIT = 30;
 
@@ -152,6 +161,7 @@ type Code = string | undefined;
 const codeOf = (error: unknown): Code => (error as { code?: string } | null)?.code;
 const isConflict = (error: unknown) => codeOf(error) === "conflict" || /revision|stale/i.test(String((error as Error)?.message));
 const isQuota = (error: unknown) => /quota/i.test(String((error as Error)?.message));
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Lattice could not be updated.");
 
 export interface StoreDeps {
   storage: StorageApi;
@@ -242,8 +252,65 @@ export class DocumentStore {
         }
       }),
     );
-    return { recordId, doc: decodeDocument({ index, chunks }) };
+    const doc = decodeDocument({ index, chunks });
+    const published = await this.publishedMap(doc.id).catch(() => ({}));
+    return { recordId, doc, published };
   }
+
+  // ── Lattice publication ────────────────────────────────────────────────────────────────────────────────────────
+
+  private async entityRecords(docId: string): Promise<RecordItem[]> {
+    const rows: RecordItem[] = [];
+    for await (const item of this.all(ENTITIES, { doc: docId })) rows.push(item);
+    return rows;
+  }
+
+  /** Lattice record ids of a document's published entities, by entity id. */
+  async publishedMap(docId: string): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const r of await this.entityRecords(docId)) if (r.data.shared === true && typeof r.data.entityId === "string") out[r.data.entityId] = r.id;
+    return out;
+  }
+
+  /** The entity behind a Lattice record, for deep links from Lattice into the diagram. */
+  async entityForRecord(recordId: string): Promise<{ docId: string; entityId: string } | null> {
+    try {
+      const item = await this.storage.get(ENTITIES, recordId);
+      return typeof item.data.entityId === "string" && typeof item.data.doc === "string" ? { docId: item.data.doc, entityId: item.data.entityId } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Makes the document's `entities` child records match its published entities: creates, renames and removes
+   * them. Core deletes a record's Lattice links when it stops being published, so records are only ever removed
+   * for an unpublished or deleted element, never for a lifecycle change such as moving the diagram to the trash.
+   */
+  async syncPublished(recordId: string, doc: AxiomDocument): Promise<Record<string, string>> {
+    const wanted = Object.values(doc.entities).filter((e) => e.published === true).slice(0, MAX_PUBLISHED);
+    const existing = await this.entityRecords(doc.id);
+    if (wanted.length === 0 && existing.length === 0) return {};
+    const byEntity = new Map<string, RecordItem>();
+    const changes: Mutation[] = [];
+    for (const r of existing) {
+      const key = typeof r.data.entityId === "string" ? r.data.entityId : "";
+      if (byEntity.has(key) || !key) changes.push({ op: "remove", collection: ENTITIES, id: r.id, revision: r.revision ?? 1 });
+      else byEntity.set(key, r);
+    }
+    const keep = new Set<string>();
+    for (const e of wanted) {
+      const data = { parentId: recordId, doc: doc.id, entityId: e.id, title: e.name.slice(0, 120), kind: e.type, diagram: doc.title.slice(0, 120), shared: true };
+      const current = byEntity.get(e.id);
+      keep.add(e.id);
+      if (!current) changes.push({ op: "create", collection: ENTITIES, data });
+      else if (JSON.stringify(current.data) !== JSON.stringify(data)) changes.push({ op: "replace", collection: ENTITIES, id: current.id, revision: current.revision ?? 1, data });
+    }
+    for (const [entityId, r] of byEntity) if (!keep.has(entityId)) changes.push({ op: "remove", collection: ENTITIES, id: r.id, revision: r.revision ?? 1 });
+    for (const group of this.group(changes)) await this.run(group);
+    return changes.length ? this.publishedMap(doc.id) : Object.fromEntries([...byEntity].filter(([id]) => keep.has(id)).map(([id, r]) => [id, r.id]));
+  }
+
 
   // ── writing ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -364,7 +431,13 @@ export class DocumentStore {
     try {
       const record = this.indexFor(saved, options.state ? { state: options.state } : undefined, staged, fields.stats);
       const result = await this.run([{ op: "create", collection: DOCS, data: record as unknown as JsonObject }]);
-      return { recordId: result.changes[0]!.id, doc: saved };
+      const recordId = result.changes[0]!.id;
+      if (!Object.values(saved.entities).some((e) => e.published)) return { recordId, doc: saved, published: {} };
+      try {
+        return { recordId, doc: saved, published: await this.syncPublished(recordId, saved) };
+      } catch (error) {
+        return { recordId, doc: saved, published: {}, publishError: messageOf(error) };
+      }
     } catch (error) {
       await this.discard(staged);
       throw error;
@@ -403,7 +476,12 @@ export class DocumentStore {
     }
     if (fits < removals.length) await this.discard(stale.slice(fits));
     if (log) await this.trimHistory(next.id).catch(() => undefined);
-    return { recordId, doc: next };
+    // Publication follows the saved document. A failure here leaves the save intact and is reported.
+    try {
+      return { recordId, doc: next, published: await this.syncPublished(recordId, next) };
+    } catch (error) {
+      return { recordId, doc: next, publishError: messageOf(error) };
+    }
   }
 
   private historyRecord(doc: AxiomDocument, note: SaveNote): Mutation {
@@ -504,6 +582,7 @@ export class DocumentStore {
     });
   }
 
+  /** Lifecycle changes leave published elements and their Lattice links in place. Deleting removes them. */
   setState(recordId: string, state: DocumentState) {
     return this.updateIndex(recordId, (i) => {
       const { trashedAt: _old, ...rest } = i;
@@ -516,8 +595,13 @@ export class DocumentStore {
     const { doc } = await this.load(recordId);
     const ids = this.deps.ids ?? randomIdGen();
     const now = this.now();
+    // A copy is not published: publishing it would show every published element in Lattice twice.
+    const entities = Object.fromEntries(Object.entries(doc.entities).map(([id, e]) => {
+      const { published: _published, ...rest } = e;
+      return [id, rest];
+    }));
     const copy: AxiomDocument = {
-      ...doc, id: ids.next("doc"), title: (title ?? `Copy of ${doc.title}`).slice(0, 120), revision: 0, createdAt: now, updatedAt: now, appliedBatches: [],
+      ...doc, entities, id: ids.next("doc"), title: (title ?? `Copy of ${doc.title}`).slice(0, 120), revision: 0, createdAt: now, updatedAt: now, appliedBatches: [],
     };
     return this.create(copy);
   }
@@ -535,6 +619,11 @@ export class DocumentStore {
     } catch (error) {
       if (!(error instanceof CorruptDocumentError)) throw error;
       revision = (await this.storage.get(DOCS, recordId)).revision ?? 1;
+    }
+    // Core removes child records with their parent. Removing them first keeps other hosts consistent too.
+    if (docId) {
+      const children = await this.entityRecords(docId).catch(() => []);
+      for (const group of this.group(children.map((r) => ({ op: "remove" as const, collection: ENTITIES, id: r.id, revision: r.revision ?? 1 })))) await this.run(group);
     }
     const removals: Mutation[] = chunks.map((r) => ({ op: "remove", collection: CHUNKS, id: r.id, revision: r.rev }));
     const inline = Math.min(BATCH_CHANGES - 1, removals.length);

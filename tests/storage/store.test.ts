@@ -283,3 +283,62 @@ describe("repair", () => {
     await h.store.load(recordId);
   });
 });
+
+describe("Lattice publication", () => {
+  const publish = (doc: ReturnType<typeof chain>, ids: string[], on = true) =>
+    run(doc, ids.map((id) => ({ op: "entity.update", id, patch: { published: on } })));
+  const ok = <T,>(out: { ok: true; doc: T } | { ok: false }) => { if (!out.ok) throw new Error("edit failed"); return out.doc; };
+
+  it("keeps one child record per published element, renamed and removed with the document", async () => {
+    const h = setup();
+    const created = await h.store.create(chain(4, "Pub"));
+    const [a, b] = Object.keys(created.doc.entities);
+    const first = await h.store.save(created.recordId, ok(publish(created.doc, [a!, b!])));
+    expect(Object.keys(first.published ?? {})).toEqual(expect.arrayContaining([a, b]));
+    let rows = h.raw.get("entities") ?? [];
+    expect(rows).toHaveLength(2);
+    expect(rows.every((r) => r.data.parentId === created.recordId && r.data.shared === true)).toBe(true);
+
+    const renamed = ok(run(first.doc, [{ op: "entity.update", id: a!, patch: { name: "Renamed" } }, { op: "entity.update", id: b!, patch: { published: false } }]));
+    const second = await h.store.save(created.recordId, renamed);
+    rows = h.raw.get("entities") ?? [];
+    expect(rows.map((r) => r.data.title)).toEqual(["Renamed"]);
+    expect(second.published).toEqual({ [a!]: rows[0]!.id });
+    expect(await h.store.entityForRecord(rows[0]!.id)).toEqual({ docId: created.doc.id, entityId: a });
+
+    const reloaded = await h.store.load(created.recordId);
+    expect(reloaded.published).toEqual({ [a!]: rows[0]!.id });
+  });
+
+  it("leaves published elements untouched when the document is trashed or archived, so Lattice links survive", async () => {
+    const h = setup();
+    const created = await h.store.create(chain(2, "Trash"));
+    const id = Object.keys(created.doc.entities)[0]!;
+    await h.store.save(created.recordId, ok(publish(created.doc, [id])));
+    const before = structuredClone(h.raw.get("entities"));
+    await h.store.setState(created.recordId, "trashed");
+    await h.store.setState(created.recordId, "archived");
+    await h.store.setState(created.recordId, "active");
+    expect(h.raw.get("entities")).toEqual(before);
+  });
+
+  it("does not publish copies, and deletes child records with the document", async () => {
+    const h = setup();
+    const created = await h.store.create(chain(3, "Copy"));
+    const saved = await h.store.save(created.recordId, ok(publish(created.doc, Object.keys(created.doc.entities))));
+    const copy = await h.store.duplicate(created.recordId);
+    expect(Object.values(copy.doc.entities).some((e) => e.published)).toBe(false);
+    expect(h.raw.get("entities")).toHaveLength(3);
+    await h.store.delete(saved.recordId);
+    expect(h.raw.get("entities") ?? []).toHaveLength(0);
+  });
+
+  it("reports a failed publication without failing the save", async () => {
+    const h = setup();
+    const created = await h.store.create(chain(2, "Fail"));
+    h.failWhen.fn = (changes) => changes.some((c) => c.collection === "entities");
+    const out = await h.store.save(created.recordId, ok(publish(created.doc, [Object.keys(created.doc.entities)[0]!])));
+    expect(out.doc.revision).toBe(2);
+    expect(out.publishError).toMatch(/network/);
+  });
+});

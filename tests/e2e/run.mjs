@@ -163,6 +163,13 @@ try {
   await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
   await until(`${nodeCount} === 4`, "undo of the duplicate");
   pass("the right-click menu runs editor actions, which undo like any edit");
+
+  await f3.click(`.react-flow__node[data-id="${cacheId}"]`);
+  await until(`!!document.querySelector(".inspector input[aria-label=Name]")`, "the element inspector");
+  await f3.evaluate(() => [...document.querySelectorAll(".inspector label.check")].find((l) => l.textContent.includes("Show in Lattice")).querySelector("input").click());
+  await until(`document.body.innerText.includes("Lattice is not available in this VOID host.")`, "the graceful Lattice message", 10000);
+  if (!(await inspector()).includes("entities · 1")) throw new Error("Publishing did not create the element record.");
+  pass("publishing an element writes its Lattice record; without a graph host the links panel explains why it is empty");
   await until(saved, "the autosave", 6000);
   await page.screenshot({ path: join(SHOTS, "03-editor-edited.png") });
 

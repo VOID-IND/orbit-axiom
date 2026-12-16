@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { useVoid } from "@void-platform/sdk/react";
 import { DocumentStore, storageFromApp } from "../integrations/vdk/store";
+import { latticeFromApp } from "../integrations/vdk/lattice";
 import { AxiomProvider, type AxiomContext } from "../features/document-manager/context";
 import { DocumentManager } from "../features/document-manager/DocumentManager";
 import type { JsonObject } from "@void-platform/sdk";
@@ -17,6 +18,7 @@ export function App() {
   useEffect(() => app.on("context", () => rerender()), [app]);
 
   const store = useMemo(() => new DocumentStore({ storage: storageFromApp(app) }), [app]);
+  const lattice = useMemo(() => latticeFromApp(app), [app]);
 
   // Lattice opens an app record with context.params.record. Open it when it is one of our documents.
   const deepLink = app.context.params?.record;
@@ -30,6 +32,7 @@ export function App() {
     surface: app.context.module.type,
     notify: (message, tone = "info") => { void app.ui.toast(message.slice(0, 200), tone).catch(() => undefined); },
     download: (name, bytes) => app.host.download(name, bytes),
+    lattice,
     confirm: (message) => app.host.confirm(message).catch(() => false),
     prefs: {
       get: (slot) => app.prefs.get(slot),

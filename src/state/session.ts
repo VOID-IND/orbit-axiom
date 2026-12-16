@@ -24,6 +24,10 @@ export interface SessionSnapshot {
   redoLabel?: string;
   /** Increments on every change, for cheap memo keys. */
   version: number;
+  /** Lattice record ids of published entities, by entity id, as of the last save. */
+  published: Record<string, string>;
+  /** Why publishing to Lattice failed on the last save, if it did. The document itself was saved. */
+  publishError: string;
 }
 
 export interface RecoveryStore {
@@ -41,6 +45,8 @@ export interface SessionOptions {
   autosaveMs?: number;
   recovery?: RecoveryStore;
   onError?: (message: string) => void;
+  /** Published entity records found when the document was loaded. */
+  published?: Record<string, string>;
 }
 
 const UNDO_LIMIT = 200;
@@ -80,11 +86,14 @@ export class EditorSession {
   private snapshot: SessionSnapshot;
   private readonly ids: IdGen;
   private disposed = false;
+  private published: Record<string, string>;
+  private publishError = "";
 
   constructor(private readonly options: SessionOptions) {
     this.doc = options.doc;
     this.saved = options.doc;
     this.ids = options.ids ?? randomIdGen();
+    this.published = options.published ?? {};
     this.snapshot = this.makeSnapshot();
   }
 
@@ -103,7 +112,7 @@ export class EditorSession {
     const next = this.redoStack[this.redoStack.length - 1];
     return {
       doc: this.doc, save: this.state, saveError: this.error, canUndo: Boolean(top), canRedo: Boolean(next),
-      undoLabel: top?.label, redoLabel: next?.label, version: this.version,
+      undoLabel: top?.label, redoLabel: next?.label, version: this.version, published: this.published, publishError: this.publishError,
     };
   }
 
@@ -218,6 +227,11 @@ export class EditorSession {
         if (this.doc === result.doc) this.saved = this.doc;
         this.state = this.doc === this.saved ? "saved" : "dirty";
         this.error = "";
+        if (result.published) this.published = result.published;
+        if ((result.publishError ?? "") !== this.publishError) {
+          this.publishError = result.publishError ?? "";
+          if (this.publishError) this.options.onError?.(`Saved, but Lattice was not updated: ${this.publishError}`);
+        }
         if (this.state === "saved") void this.options.recovery?.clear().catch(() => undefined);
       } catch (error) {
         this.pendingInverse = [...this.pendingInverse, ...inverse];

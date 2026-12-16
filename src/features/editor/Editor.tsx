@@ -52,7 +52,7 @@ export function Editor({ recordId, focusElement, onBack, onOpen }: EditorProps) 
       const differs = recovered && canonicalJson({ ...recovered, updatedAt: "" }) !== canonicalJson({ ...loaded.doc, updatedAt: "" });
       if (mine !== generation.current) return;
       const session = new EditorSession({
-        store, recordId, doc: loaded.doc, onError: (m) => notify(m, "error"),
+        store, recordId, doc: loaded.doc, published: loaded.published, onError: (m) => notify(m, "error"),
         recovery: {
           get: () => prefs.get("recovery"),
           set: (v) => prefs.set("recovery", v as Record<string, unknown>),
@@ -204,11 +204,27 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
     setTimeout(() => void flow.fitView({ nodes: [{ id }], padding: 0.6, maxZoom: 1.2, duration: 200 }), 60);
   }, [session, flow]);
 
+  // Lattice opens a published element with its record id. Map it back to the entity, then frame its placement.
+  const { store } = useAxiom();
   useEffect(() => {
     if (!focusElement) return;
-    const d = session.document;
-    const p = d.placements[focusElement] ?? Object.values(d.placements).find((x) => x.entityId === focusElement);
-    if (p) focus(p.id);
+    let live = true;
+    const show = (entityOrPlacement: string) => {
+      const d = session.document;
+      const p = d.placements[entityOrPlacement] ?? Object.values(d.placements).find((x) => x.entityId === entityOrPlacement);
+      if (!p) return false;
+      if (p.pageId !== pageId) setPageId(p.pageId);
+      focus(p.id);
+      return true;
+    };
+    if (show(focusElement)) return;
+    const fromMap = Object.entries(session.getSnapshot().published).find(([, rid]) => rid === focusElement)?.[0];
+    if (fromMap && show(fromMap)) return;
+    void store.entityForRecord(focusElement).then((found) => {
+      if (!live) return;
+      if (!found || found.docId !== session.document.id || !show(found.entityId)) notify("That element is no longer in this diagram.", "info");
+    });
+    return () => { live = false; };
   }, [focusElement]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = useCallback((commands: unknown[], label: string) => {
