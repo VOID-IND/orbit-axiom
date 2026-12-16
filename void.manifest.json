@@ -1,0 +1,80 @@
+{
+  "manifestVersion": 1,
+  "id": "orbit.axiom",
+  "publisher": "orbit",
+  "namespace": "orbit",
+  "name": "AXIOM",
+  "description": "Structured diagrams, system models and charts. Every element is a typed, editable record with semantic relationships.",
+  "version": "0.2.0",
+  "platformApi": {
+    "minimum": "1.2.0",
+    "maximumExclusive": "2.0.0"
+  },
+  "modules": [
+    {
+      "id": "axiom",
+      "type": "workspace.page",
+      "title": "AXIOM"
+    },
+    {
+      "id": "axiom-project",
+      "type": "project.tab",
+      "title": "Diagrams"
+    }
+  ],
+  "permissions": {
+    "scopes": [
+      "projects:read",
+      "storage:read",
+      "storage:write",
+      "lattice:read"
+    ]
+  },
+  "storage": {
+    "quota": {
+      "records": 5000,
+      "bytes": 33554432
+    },
+    "collections": [
+      {
+        "name": "documents",
+        "schemaPath": "schemas/documents.json",
+        "schemaVersion": 1,
+        "indexes": [
+          "state"
+        ]
+      },
+      {
+        "name": "chunks",
+        "schemaPath": "schemas/chunks.json",
+        "schemaVersion": 1,
+        "indexes": [
+          "doc"
+        ]
+      }
+    ]
+  },
+  "elements": [
+    {
+      "version": 1,
+      "moduleId": "axiom",
+      "collection": "documents",
+      "type": "diagram",
+      "primitive": "visual",
+      "titleField": "title"
+    },
+    {
+      "version": 1,
+      "moduleId": "axiom-project",
+      "collection": "documents",
+      "type": "diagram",
+      "primitive": "visual",
+      "titleField": "title"
+    }
+  ],
+  "runtime": {
+    "type": "sandbox",
+    "entry": "app/main.js",
+    "styles": "app/main.css"
+  }
+}

@@ -1,0 +1,76 @@
+# AXIOM feature and format compatibility
+
+AXIOM version 0.2.0, milestone 1 (foundation). The matrix lists what works today. Everything else is marked as
+planned or blocked and is not shown as working in the app.
+
+Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
+**Blocked** depends on a platform capability; see [CONTRACT_GAPS](CONTRACT_GAPS.md).
+
+## Documents and storage
+
+| Feature | Status |
+| --- | --- |
+| Canonical document model v1: semantic, visual, data and workspace layers | Works |
+| Command and transaction engine, inverse patches, structured errors | Works |
+| Batch operations: temporary references, dry run, base revision, idempotency, 500-operation limit | Works |
+| Migrations framework, refusing unknown future versions | Works |
+| Chunked storage with conditional, atomic index swap | Works |
+| Conflict detection between tabs and devices | Works |
+| Quota requested at install (5000 records, 32 MiB), with usage shown | Works |
+| Dashboard views: all, recent, favorites, templates, archived, trash | Works |
+| Search, type, tag, folder and date filters, sorting | Works |
+| Create from a template, import native files, rename, duplicate, folders, tags, favorites, archive, trash, restore, permanent delete | Works |
+| Storage clean-up of orphaned chunks | Works |
+| Thumbnails stored as numbers, drawn as SVG | Works |
+| Owner filter | Planned [M2] (needs the `user:read` scope) |
+| Revision history browser and restore | Planned [M2] |
+| Local recovery of unsaved edits | Planned [M2] (recovery slot) |
+
+## Editor
+
+| Feature | Status |
+| --- | --- |
+| Structure view: pages, elements, relationships, add and remove elements | Works (a temporary view that proves the data path) |
+| Visual canvas, element library, inspector, connectors, layout | Planned [M2] |
+| Command palette, shortcuts, onboarding | Planned [M2] |
+
+## Diagram types
+
+| Type | Status |
+| --- | --- |
+| Generic graph (registry reference type) | Works |
+| Flowchart, architecture, ER, UML class, use case, sequence, mind map, basic charts | Planned [M3] |
+| BPMN, C4, remaining UML, planning, knowledge and advanced charts | Planned [M6] |
+
+## VOID integration
+
+| Feature | Status |
+| --- | --- |
+| Install, consent and quota through Market | Works (tested in Core 0037) |
+| Documents as `orbit.axiom.diagram` visual nodes in Lattice | Works |
+| Project-tab diagrams hosted in their project | Works (Core partition) |
+| Link diagrams to projects and research from Lattice | Works (tested link, relink, unlink) |
+| Lattice "Open record" opens the diagram | Works |
+| In-app relationship inspector and editing | Planned [M4] (`host.graph`) |
+| Publishing selected internal entities to Lattice | Planned [M4] (child collections) |
+| Links to tasks, events and competitions | Planned [M4] |
+| Custom relationship predicates in Lattice | Blocked (G6) |
+| MCP read access | Planned [M5] (`action.v1` get and query) |
+| MCP editing through AXIOM's rules | Blocked (G1) |
+
+## Formats
+
+| Format | Import | Export |
+| --- | --- | --- |
+| AXIOM native JSON (`axiom.document` v1) | Works, lossless | Works, lossless (host download) |
+| Mermaid, PlantUML, DOT, draw.io, CSV, JSON, SQL DDL, BPMN XML, Vega-Lite | Planned [M6], with fidelity labels | Planned [M6] |
+| SVG, PNG, JPEG, PDF | Not applicable | Planned [M6] |
+
+## Platforms
+
+| Surface | Status |
+| --- | --- |
+| Desktop, 1280 px and wider | Works |
+| Tablet, 768 px | Works for document management |
+| Phone, 375 px | Works for document management |
+| Touch targets of 44 px on coarse pointers, reduced motion, visible focus | Works |

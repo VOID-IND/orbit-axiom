@@ -1,0 +1,72 @@
+# AXIOM implementation plan
+
+Platform: VOID API 1.2 with `@void-platform/*` 0.2.0.
+
+Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contract (see CONTRACT_GAPS).
+
+## Milestone 1: Foundation
+
+- [x] 1.1 Study VOID and VDK contracts. Record limits and gaps in `docs/CONTRACT_GAPS.md`.
+- [x] 1.2 Write requirements, design and tasks (this folder).
+- [x] 1.3 Scaffold `orbit.axiom` with `create-void-app`. Manifest (platform API 1.2) with two modules, `documents` and `chunks` collections, a 5000-record and 32 MiB quota, indexes, and `visual` element mappings.
+- [x] 1.4 Design system: VOID `--void-*` tokens, compact dark and light styles.
+- [x] 1.5 Canonical document schema v1 (Zod), ids, limits, migrations framework.
+- [x] 1.6 Command and transaction engine with inverse patches and structured errors.
+- [x] 1.7 Batch operations: temp refs, dry run, base revision, idempotency, size limit.
+- [x] 1.8 Diagram-type registry and `generic` type.
+- [x] 1.9 Storage codec: Core-compatible size measuring, chunk packer, content hashing.
+- [x] 1.10 `DocumentStore` over 1.2 commands: conditional atomic index swap, staged chunks, ≤32-change batches, list, load, conflict, trash, restore, archive, duplicate, delete, repair, quota.
+- [x] 1.11 Native export and import with validation, plus thumbnail generation.
+- [x] 1.12 Document manager UI: views, search, sort, filters, create, templates, import, rename, duplicate, move, favorite, tags, archive, trash, quota.
+- [x] 1.13 Read-only document outline view to prove load, save and reload end to end.
+- [x] 1.14 Tests: core, storage, UI, and Chrome end to end through `void dev`.
+- [x] 1.15 Install into local VOID Core 0037. Verify consent and quota, Lattice node, link and relink and unlink, and the deep link (`tests/integration/void-core.mjs`).
+
+## Milestone 2: Universal editor
+
+- [ ] 2.1 Renderer spike: `@xyflow/react` and ELK against bundle and performance budgets. Record an ADR.
+- [ ] 2.2 Canvas: zoom, pan, fit, grid, snap, guides, selection, marquee, keyboard, context menus.
+- [ ] 2.3 Element library, outline, pages and layers, contextual inspector, resizable panels.
+- [ ] 2.4 Nodes, ports, connectors, waypoints, reconnect, quick-create menu, validation hooks.
+- [ ] 2.5 Groups, nesting, locking, z-order, clipboard, duplicate.
+- [ ] 2.6 Undo and redo, autosave, save status, revision log and restore, conflict handling.
+- [ ] 2.7 Layout engine (layered, tree, radial, circular, force, grid, components, overlap reduction).
+- [ ] 2.8 Command palette, search, shortcuts, onboarding, empty states.
+- [ ] 2.9 Responsive layouts for desktop, tablet and phone.
+- [ ] 2.10 Recovery of unsaved edits through the 1.2 `prefs` recovery slot, and panel preferences.
+
+## Milestone 3: Professional diagram engines
+
+- [ ] 3.1 Flowchart, system architecture, ER (with DDL export), UML class, use case, sequence, mind map, basic charts.
+- [ ] 3.2 Templates, semantic schemas and validation rules for each.
+- [ ] 3.3 Dataset editor, CSV and JSON import, chart specification and renderer.
+
+## Milestone 4: Native VOID integration
+
+- [x] 4.1 Element mapping for documents and project-tab hosting (done in 1.3 and 1.15).
+- [ ] 4.2 Lifecycle: archive, uninstall and revocation behavior, orphan repair.
+- [x] 4.3a Deep link from Lattice to the document (`context.params.record`).
+- [ ] 4.3 In-app Lattice inspector and editing (`host.graph`), entity publication (child collection), task, event and competition ports.
+- [~] 4.4 Custom relationship predicates in Lattice (G6).
+
+## Milestone 5: MCP tools
+
+- [x] 5.1 Operation schemas and batch engine (done in 1.7).
+- [ ] 5.2 Read-only `action.v1` tools (`get`, `query`) for agent discovery and reading.
+- [~] 5.3 Agent editing through AXIOM's command engine (G1: raw storage writers would bypass validation).
+
+## Milestone 6: Extended families, import and export
+
+- [ ] 6.1 Remaining diagram families and advanced charts.
+- [ ] 6.2 Mermaid, PlantUML, DOT, draw.io, CSV, JSON, SQL DDL, BPMN, Vega-Lite adapters with fidelity labels.
+- [ ] 6.3 SVG, PNG, JPEG and PDF generation.
+- [x] 6.4a Native JSON export through `host.download`.
+- [ ] 6.4 Image and PDF downloads.
+
+## Milestone 7: Hardening
+
+- [ ] 7.1 Accessibility audit and fixes.
+- [ ] 7.2 Performance benchmarks at 500, 2000 and 10000 nodes.
+- [ ] 7.3 Security review and fuzzing of importers.
+- [ ] 7.4 Documentation set, compatibility matrix, marketplace checklist.
+- [~] 7.5 Presence, cursors, comments (G10, G17).

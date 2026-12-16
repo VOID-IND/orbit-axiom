@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AXIOM content chunk",
+  "description": "A content-addressed slice of one document. Chunks are written before the index record that references them.",
+  "type": "object",
+  "required": ["doc", "key", "seq", "hash", "items"],
+  "properties": {
+    "doc": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "key": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "seq": { "type": "integer", "minimum": 0, "maximum": 1023 },
+    "hash": { "type": "string", "minLength": 8, "maxLength": 16 },
+    "items": { "type": "array", "items": { "type": "object" } }
+  },
+  "additionalProperties": false
+}

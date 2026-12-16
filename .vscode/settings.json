@@ -1,0 +1,8 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": ["void.manifest.json"],
+      "url": "./node_modules/@void-platform/manifest/schema/manifest.schema.json"
+    }
+  ]
+}
