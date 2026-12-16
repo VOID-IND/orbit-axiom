@@ -6,8 +6,9 @@
 Every diagram is a structured document. Each element and relationship has a stable id, a type and attributes, so
 people and agents can edit, search and serialize it the same way. ORBIT Canvas stays VOID's free-form whiteboard.
 
-**Status:** milestone 1, foundation. The document model, command engine, storage and document manager are complete
-and tested. The visual canvas is milestone 2. See [COMPATIBILITY](docs/COMPATIBILITY.md) for what works today.
+**Status:** milestone 2, universal editor. The document model, storage, document manager and visual editor (canvas,
+library, inspector, connectors, auto layout, undo, autosave, history, recovery) are complete and tested. Specialised
+diagram types come in milestone 3. See [COMPATIBILITY](docs/COMPATIBILITY.md) for what works today.
 
 ## Requirements
 
@@ -20,7 +21,7 @@ and tested. The visual canvas is milestone 2. See [COMPATIBILITY](docs/COMPATIBI
 ```sh
 npm install
 npm run dev          # local preview at http://localhost:3000
-npm test             # 80 unit and storage tests
+npm test             # 106 unit and storage tests
 npm run test:e2e     # Chrome against `void dev` (set CHROME_PATH if Chrome is elsewhere)
 npm run typecheck
 npm run check        # void validate and void build --check
@@ -46,7 +47,10 @@ To try AXIOM in your own workspace without review, run `npx void login`, then `n
 src/core/          pure TypeScript: schema, document model, commands, batch, migrations, storage codec, validation
 src/diagram-types/ diagram-type registry and built-in types
 src/integrations/  VOID adapters (vdk/store.ts: conditional, atomic chunked storage)
-src/features/      document manager and structure view
+src/features/      document manager and editor (canvas, library, inspector, panels, palette)
+src/state/         editor session: undo, autosave, history notes, recovery
+src/layout/        ELK, grid and circular layouts
+src/renderers/     shape and marker geometry
 src/components/    accessible primitives: dialog, menu, icons, thumbnail
 tests/             core, storage, e2e (void dev) and integration (VOID Core)
 docs/              contract status, compatibility, architecture

@@ -3,7 +3,8 @@ import { useVoid } from "@void-platform/sdk/react";
 import { DocumentStore, storageFromApp } from "../integrations/vdk/store";
 import { AxiomProvider, type AxiomContext } from "../features/document-manager/context";
 import { DocumentManager } from "../features/document-manager/DocumentManager";
-import { DocumentView } from "../features/document-manager/DocumentView";
+import type { JsonObject } from "@void-platform/sdk";
+import { Editor } from "../features/editor/Editor";
 
 type Route = { name: "home" } | { name: "doc"; id: string };
 
@@ -29,6 +30,12 @@ export function App() {
     surface: app.context.module.type,
     notify: (message, tone = "info") => { void app.ui.toast(message.slice(0, 200), tone).catch(() => undefined); },
     download: (name, bytes) => app.host.download(name, bytes),
+    confirm: (message) => app.host.confirm(message).catch(() => false),
+    prefs: {
+      get: (slot) => app.prefs.get(slot),
+      set: (slot, value) => app.prefs.set(value as JsonObject, slot),
+      clear: (slot) => app.prefs.clear(slot),
+    },
   };
 
   if (app.context.capabilitiesVersion !== 2) {
@@ -40,7 +47,7 @@ export function App() {
       <a className="skip-link" href="#main">Skip to content</a>
       {route.name === "home"
         ? <DocumentManager onOpen={(id) => setRoute({ name: "doc", id })} />
-        : <DocumentView key={route.id} recordId={route.id} onBack={() => setRoute({ name: "home" })} />}
+        : <Editor key={route.id} recordId={route.id} focusElement={route.id === deepLink ? app.context.params?.element ?? undefined : undefined} onBack={() => setRoute({ name: "home" })} onOpen={(id) => setRoute({ name: "doc", id })} />}
     </AxiomProvider>
   );
 }

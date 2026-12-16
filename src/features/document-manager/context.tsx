@@ -11,6 +11,14 @@ export interface AxiomContext {
   notify: (message: string, tone?: "info" | "success" | "error") => void;
   /** Saves bytes through the host, which asks the user to confirm. Resolves false when declined. */
   download: (name: string, bytes: ArrayBuffer) => Promise<boolean>;
+  /** Asks the user in trusted host chrome. Resolves false when declined or unsupported. */
+  confirm: (message: string) => Promise<boolean>;
+  /** Per-user slots kept by the host: `preferences` (16 KiB) and `recovery` (128 KiB, kept for 24 hours). */
+  prefs: {
+    get(slot: "preferences" | "recovery"): Promise<Record<string, unknown> | null>;
+    set(slot: "preferences" | "recovery", value: Record<string, unknown>): Promise<void>;
+    clear(slot: "preferences" | "recovery"): Promise<void>;
+  };
 }
 
 const Ctx = createContext<AxiomContext | null>(null);

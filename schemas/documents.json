@@ -3,42 +3,153 @@
   "title": "AXIOM document index",
   "description": "One small record per document: metadata, thumbnail and the list of content chunks. Content lives in the chunks collection.",
   "type": "object",
-  "required": ["title", "kind", "state", "rev", "schemaVersion", "createdAt", "updatedAt", "chunks"],
+  "required": [
+    "title",
+    "kind",
+    "state",
+    "rev",
+    "schemaVersion",
+    "createdAt",
+    "updatedAt",
+    "chunks"
+  ],
   "properties": {
-    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
-    "description": { "type": "string", "maxLength": 500 },
-    "kind": { "type": "string", "minLength": 1, "maxLength": 40 },
-    "state": { "type": "string", "enum": ["active", "archived", "trashed"] },
-    "favorite": { "type": "boolean" },
-    "tags": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 32 } },
-    "folder": { "type": "string", "maxLength": 60 },
-    "rev": { "type": "integer", "minimum": 0 },
-    "schemaVersion": { "type": "integer", "minimum": 1 },
-    "createdAt": { "type": "string", "maxLength": 32 },
-    "updatedAt": { "type": "string", "maxLength": 32 },
-    "trashedAt": { "type": "string", "maxLength": 32 },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "kind": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "active",
+        "archived",
+        "trashed"
+      ]
+    },
+    "favorite": {
+      "type": "boolean"
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      }
+    },
+    "folder": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "rev": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "updatedAt": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "trashedAt": {
+      "type": "string",
+      "maxLength": 32
+    },
     "stats": {
       "type": "object",
       "properties": {
-        "pages": { "type": "integer", "minimum": 0 },
-        "entities": { "type": "integer", "minimum": 0 },
-        "relationships": { "type": "integer", "minimum": 0 },
-        "datasets": { "type": "integer", "minimum": 0 },
-        "bytes": { "type": "integer", "minimum": 0 }
+        "pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entities": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "relationships": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "datasets": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
       },
       "additionalProperties": false
     },
     "thumbnail": {
       "type": "object",
       "properties": {
-        "w": { "type": "integer", "minimum": 1, "maximum": 4000 },
-        "h": { "type": "integer", "minimum": 1, "maximum": 4000 },
-        "r": { "type": "array", "maxItems": 60, "items": { "type": "array", "maxItems": 4, "items": { "type": "integer" } } },
-        "l": { "type": "array", "maxItems": 80, "items": { "type": "array", "maxItems": 4, "items": { "type": "integer" } } }
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4000
+        },
+        "r": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "l": {
+          "type": "array",
+          "maxItems": 80,
+          "items": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
       },
       "additionalProperties": false
     },
-    "chunks": { "type": "array", "maxItems": 160, "items": { "type": "string", "minLength": 1, "maxLength": 100 } }
+    "chunks": {
+      "type": "array",
+      "maxItems": 160,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
+    },
+    "docId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
   },
   "additionalProperties": false
 }

@@ -25,8 +25,8 @@ AXIOM 0.2.0 requires platform API **1.2.0**. A host still on 1.1 (Core `0034`) r
 | G8 | Atomic writes | Atomic batches of 32 changes and 256 KiB, with idempotency keys. | **Used.** Chunks are staged, then the index swap and chunk removals commit in one batch. A failed swap leaves the old revision intact (tested). |
 | G9 | Filtering | Indexed equality on up to 8 fields, sort by id or updated time, seek pages. No free-text search. | **Used** for paging. `state` and `doc` are indexed. Text search stays in the app. |
 | G10 | User identity | `context.user` with `user:read`. | **Available.** It is not requested yet, because owner filters and presence are not built and the scope would widen consent. |
-| G11 | Preferences and recovery | `prefs` with a 16 KiB preferences slot and a 128 KiB, 24-hour recovery slot. | **Available** for M2 (panel sizes, and crash recovery for edits smaller than 128 KiB). |
-| G12 | Deep links | `context.params.record` and `element`. | **Used.** Lattice's "Open record" opens the document (tested in Core). Opening a specific element comes in M2. |
+| G11 | Preferences and recovery | `prefs` with a 16 KiB preferences slot and a 128 KiB, 24-hour recovery slot. | **Used.** Panel sizes and minimap in `preferences`; unsaved edits of documents up to 120 KiB in `recovery`. |
+| G12 | Deep links | `context.params.record` and `element`. | **Used.** Lattice's "Open record" opens the document (tested in Core). `element` selects and frames that element when it is an entity or placement id; published element records come in M4. |
 | G13 | Web Workers | Design only (ADR 0033). | **Open.** Layout runs in cooperative main-thread chunks. |
 | G14 | Code splitting | Design only. Still one bundle of at most 5 MiB. | **Open.** Bundle size is gated. Engines load with in-bundle dynamic `import()`. |
 | G15 | Confirmations | `host.confirm` in trusted host chrome. | **Available.** AXIOM's own dialogs are used today. `host.confirm` will be added for agent-proposed destructive changes. |

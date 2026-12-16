@@ -17,6 +17,11 @@ const PATHS = {
   close: "M4 4l8 8M12 4l-8 8",
   check: "m3.5 8.5 3 3 6-7",
   chevron: "m4.5 6.5 3.5 3.5 3.5-3.5",
+  sidebar: "M2.5 3h11v10h-11V3Zm3.5 0v10",
+  inspector: "M2.5 3h11v10h-11V3Zm7.5 0v10",
+  undo: "M5.5 4 2.5 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8",
+  redo: "M10.5 4l3 3-3 3M13 7H6.5a3.5 3.5 0 0 0 0 7H8",
+  layout: "M2.5 2.5h4v3h-4v-3Zm7 8h4v3h-4v-3Zm-7 0h4v3h-4v-3ZM4.5 5.5v5m0-2.5h7v2.5",
   diagram: "M2.5 3h4v3h-4V3Zm7 7h4v3h-4v-3Zm0-7h4v3h-4V3ZM6.5 4.5h3M11.5 6v4M4.5 6v4.5h5",
 } as const;
 

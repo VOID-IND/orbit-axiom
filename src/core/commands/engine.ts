@@ -253,10 +253,11 @@ export function applyCommand(doc: Doc, command: Command, ctx: EngineContext): vo
     }
     case "relationship.update": {
       const rel = need(doc.relationships[command.id], "relationship.missing", "The relationship");
-      const { source, target, ...rest } = command.patch;
+      const { source, target, type, ...rest } = command.patch;
       const nextSource = source ?? rel.source;
       const nextTarget = target ?? rel.target;
-      if (source || target) checkRelationshipRules(doc, rel.id, rel.type, nextSource, nextTarget);
+      if (source || target || (type && type !== rel.type)) checkRelationshipRules(doc, rel.id, type ?? rel.type, nextSource, nextTarget);
+      if (type) rel.type = type;
       patchInto(rel as unknown as Record<string, unknown>, rest);
       if (source) rel.source = source;
       if (target) rel.target = target;

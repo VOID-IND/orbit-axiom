@@ -2,9 +2,9 @@ import type { Operation } from "../core/commands/operations";
 import { registerDiagramType, type DiagramType } from "./registry";
 
 const nodeTypes: DiagramType["nodeTypes"] = [
-  { id: "node", name: "Node", category: "General", description: "A general element.", defaultSize: { w: 160, h: 64 } },
-  { id: "group-node", name: "Container", category: "General", description: "A labelled container for other elements.", defaultSize: { w: 320, h: 200 } },
-  { id: "note", name: "Note", category: "General", description: "A free text note.", defaultSize: { w: 180, h: 96 } },
+  { id: "node", name: "Node", category: "General", description: "A general element.", defaultSize: { w: 160, h: 64 }, shape: "rounded", keywords: ["box", "item"] },
+  { id: "group-node", name: "Container", category: "General", description: "A labelled container for other elements.", defaultSize: { w: 320, h: 200 }, shape: "frame", container: true, keywords: ["group", "boundary"] },
+  { id: "note", name: "Note", category: "General", description: "A free text note.", defaultSize: { w: 180, h: 96 }, shape: "note", keywords: ["comment", "text"] },
 ];
 
 export const genericDiagramType: DiagramType = {
@@ -14,8 +14,8 @@ export const genericDiagramType: DiagramType = {
   description: "Typed elements and labelled relationships without a notation. A neutral starting point.",
   nodeTypes,
   relationshipTypes: [
-    { id: "link", name: "Link", defaultDirection: "forward", sources: "*", targets: "*", allowSelf: true, allowParallel: true },
-    { id: "contains", name: "Contains", defaultDirection: "forward", sources: ["group-node", "node"], targets: "*", allowSelf: false, allowParallel: false },
+    { id: "link", name: "Link", defaultDirection: "forward", sources: "*", targets: "*", allowSelf: true, allowParallel: true, markerEnd: "arrow" },
+    { id: "contains", name: "Contains", defaultDirection: "forward", sources: ["group-node", "node"], targets: "*", allowSelf: false, allowParallel: false, markerStart: "diamond-filled", markerEnd: "none" },
   ],
   validators: [],
   defaultLayout: { algorithm: "layered", direction: "right", spacing: 48 },

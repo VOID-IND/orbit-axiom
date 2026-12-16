@@ -19,6 +19,7 @@ const ThumbnailSchema = z.object({
 
 export const IndexRecordSchema = z.object({
   title: z.string().min(1).max(120),
+  docId: z.string().max(64).optional(),
   description: z.string().max(500).optional(),
   kind: z.string().min(1).max(40),
   state: z.enum(["active", "archived", "trashed"]),
@@ -42,6 +43,8 @@ export type IndexRecord = z.infer<typeof IndexRecordSchema>;
 export interface DocumentSummary {
   /** The VOID record id. Lattice and deep links use this id. */
   id: string;
+  /** The document's own stable id (doc_…). */
+  docId?: string;
   title: string;
   description: string;
   kind: string;
@@ -105,6 +108,24 @@ export interface StorageApi {
 
 const DOCS = "documents";
 const CHUNKS = "chunks";
+const HISTORY = "history";
+/** Revision log entries kept per document. Older ones are removed on save. */
+export const HISTORY_LIMIT = 30;
+
+export interface HistoryEntry {
+  id: string;
+  rev: number;
+  at: string;
+  summary: string;
+  /** False when the change was too large to log, so revisions before it cannot be restored. */
+  restorable: boolean;
+}
+
+/** What a save records in the revision log: patches that undo it. */
+export interface SaveNote {
+  summary: string;
+  inverse: unknown[];
+}
 /** Core limits a batch to 32 changes and 256 KiB. Leave room for the envelope. */
 const BATCH_CHANGES = 32;
 const BATCH_BYTES = 200 * 1024;
@@ -173,7 +194,7 @@ export class DocumentStore {
     }
     const d = parsed.data;
     return {
-      id: item.id, title: d.title, description: d.description ?? "", kind: d.kind, state: d.state, favorite: d.favorite ?? false,
+      id: item.id, docId: d.docId, title: d.title, description: d.description ?? "", kind: d.kind, state: d.state, favorite: d.favorite ?? false,
       tags: d.tags ?? [], folder: d.folder, rev: d.rev, createdAt: d.createdAt, updatedAt: d.updatedAt, trashedAt: d.trashedAt,
       stats: d.stats ?? {}, thumbnail: d.thumbnail,
     };
@@ -314,6 +335,7 @@ export class DocumentStore {
     const thumbnail = createThumbnail(doc);
     const record: IndexRecord = {
       title: doc.title,
+      docId: doc.id,
       ...(doc.description ? { description: doc.description } : {}),
       kind: doc.type,
       state: base?.state ?? "active",
@@ -353,7 +375,7 @@ export class DocumentStore {
    * Saves a new revision. Core rejects the swap when the index changed since `doc.revision` was loaded, so two
    * tabs can never overwrite each other silently.
    */
-  async save(recordId: string, doc: AxiomDocument): Promise<LoadedDocument> {
+  async save(recordId: string, doc: AxiomDocument, note?: SaveNote): Promise<LoadedDocument> {
     const { index: before, revision } = await this.readIndex(recordId);
     if (before.rev !== doc.revision) throw new ConflictError();
     const next: AxiomDocument = { ...doc, revision: doc.revision + 1, updatedAt: this.now() };
@@ -365,18 +387,71 @@ export class DocumentStore {
     const staged = await this.stage(toWrite);
     const refs = [...kept, ...staged];
     const swap: Mutation = { op: "replace", collection: DOCS, id: recordId, revision, data: this.indexFor(next, before, refs, fields.stats) as unknown as JsonObject };
+    const log = note ? this.historyRecord(next, note) : undefined;
     // The swap and as many removals as fit go in one atomic batch; the rest follow.
     const removals: Mutation[] = stale.map((r) => ({ op: "remove", collection: CHUNKS, id: r.id, revision: r.rev }));
-    const inline = canonicalSize([swap, ...removals.slice(0, BATCH_CHANGES - 1)]) <= BATCH_BYTES ? Math.min(BATCH_CHANGES - 1, removals.length) : 0;
+    // The log entry commits with the index, so a revision is never saved without its undo record.
+    const head = log ? [swap, log] : [swap];
+    const room = Math.min(BATCH_CHANGES - head.length, removals.length);
+    const fits = canonicalSize([...head, ...removals.slice(0, room)]) <= BATCH_BYTES ? room : 0;
     try {
-      await this.run([swap, ...removals.slice(0, inline)]);
+      await this.run([...head, ...removals.slice(0, fits)]);
     } catch (error) {
       await this.discard(staged);
       if (isConflict(error)) throw new ConflictError();
       throw error;
     }
-    if (inline < removals.length) await this.discard(stale.slice(inline));
+    if (fits < removals.length) await this.discard(stale.slice(fits));
+    if (log) await this.trimHistory(next.id).catch(() => undefined);
     return { recordId, doc: next };
+  }
+
+  private historyRecord(doc: AxiomDocument, note: SaveNote): Mutation {
+    const base = { doc: doc.id, rev: doc.revision, at: doc.updatedAt, summary: note.summary.slice(0, 200) };
+    const full = { ...base, patches: note.inverse };
+    // A change too large for one record is logged without patches. Older revisions then stop being restorable.
+    const data = canonicalSize(full) <= LIMITS.chunkBytes && note.inverse.length <= 2000 ? full : { ...base, patches: [], truncated: true };
+    return { op: "create", collection: HISTORY, data: data as unknown as JsonObject };
+  }
+
+  private async historyRows(docId: string): Promise<RecordItem[]> {
+    const rows: RecordItem[] = [];
+    let after: string | undefined;
+    for (;;) {
+      const page = await this.storage.query({ collection: HISTORY, where: { doc: docId }, sort: "id", limit: 50, ...(after ? { after } : {}) });
+      rows.push(...page.items);
+      if (!page.next_cursor) break;
+      after = page.next_cursor;
+    }
+    return rows.sort((a, b) => Number(b.data.rev) - Number(a.data.rev));
+  }
+
+  private async trimHistory(docId: string): Promise<void> {
+    const rows = await this.historyRows(docId);
+    const old = rows.slice(HISTORY_LIMIT);
+    for (const group of this.group(old.map((r) => ({ op: "remove" as const, collection: HISTORY, id: r.id, revision: r.revision ?? 1 })))) await this.run(group);
+  }
+
+  /** Newest first. Each entry can be undone only if it and every newer entry kept its patches. */
+  async history(docId: string): Promise<HistoryEntry[]> {
+    const rows = await this.historyRows(docId);
+    let chain = true;
+    return rows.map((r) => {
+      chain = chain && r.data.truncated !== true;
+      return { id: r.id, rev: Number(r.data.rev), at: String(r.data.at), summary: String(r.data.summary), restorable: chain };
+    });
+  }
+
+  /** Inverse patches from the current revision back to `target`, newest first. Throws when the chain is broken. */
+  async patchesBackTo(docId: string, current: number, target: number): Promise<unknown[][]> {
+    const rows = await this.historyRows(docId);
+    const out: unknown[][] = [];
+    for (let rev = current; rev > target; rev -= 1) {
+      const row = rows.find((r) => Number(r.data.rev) === rev);
+      if (!row || row.data.truncated === true) throw new RangeError(`Revision ${target} can no longer be restored: the log for revision ${rev} is missing or was too large.`);
+      out.push(row.data.patches as unknown[]);
+    }
+    return out;
   }
 
   /** Index-only change: rename, tags, folder, favorite or lifecycle state. Conditional on the index revision. */
@@ -451,10 +526,12 @@ export class DocumentStore {
   async delete(recordId: string): Promise<void> {
     let chunks: Ref[] = [];
     let revision: number;
+    let docId: string | undefined;
     try {
       const read = await this.readIndex(recordId);
       chunks = read.index.chunks.map(parseRef);
       revision = read.revision;
+      docId = read.index.docId;
     } catch (error) {
       if (!(error instanceof CorruptDocumentError)) throw error;
       revision = (await this.storage.get(DOCS, recordId)).revision ?? 1;
@@ -468,6 +545,10 @@ export class DocumentStore {
       throw error;
     }
     if (inline < chunks.length) await this.discard(chunks.slice(inline));
+    if (docId) {
+      const logs = await this.historyRows(docId).catch(() => []);
+      for (const group of this.group(logs.map((r) => ({ op: "remove" as const, collection: HISTORY, id: r.id, revision: r.revision ?? 1 })))) await this.run(group).catch(() => undefined);
+    }
   }
 
   /** Deletes chunk records that no index references. Recent chunks are spared, because a save may still be in flight. */

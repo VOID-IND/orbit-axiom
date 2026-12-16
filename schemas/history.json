@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AXIOM revision log entry",
+  "description": "Inverse patches that turn revision `rev` back into revision `rev - 1`, plus a short summary.",
+  "type": "object",
+  "required": ["doc", "rev", "at", "summary", "patches"],
+  "properties": {
+    "doc": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "rev": { "type": "integer", "minimum": 1 },
+    "at": { "type": "string", "maxLength": 32 },
+    "summary": { "type": "string", "maxLength": 200 },
+    "patches": { "type": "array", "maxItems": 2000, "items": { "type": "object" } },
+    "truncated": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}

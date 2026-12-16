@@ -1,6 +1,6 @@
 # AXIOM feature and format compatibility
 
-AXIOM version 0.2.0, milestone 1 (foundation). The matrix lists what works today. Everything else is marked as
+AXIOM version 0.2.0, milestone 2 (universal editor). The matrix lists what works today. Everything else is marked as
 planned or blocked and is not shown as working in the app.
 
 Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
@@ -22,17 +22,29 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Create from a template, import native files, rename, duplicate, folders, tags, favorites, archive, trash, restore, permanent delete | Works |
 | Storage clean-up of orphaned chunks | Works |
 | Thumbnails stored as numbers, drawn as SVG | Works |
-| Owner filter | Planned [M2] (needs the `user:read` scope) |
-| Revision history browser and restore | Planned [M2] |
-| Local recovery of unsaved edits | Planned [M2] (recovery slot) |
+| Owner filter | Planned [M7] (needs the `user:read` scope) |
+| Revision history browser and restore (last 30 saves; restore is itself undoable) | Works |
+| Recovery of unsaved edits after a crash or closed tab (host `recovery` slot, 24 hours, documents up to 120 KiB) | Works |
 
 ## Editor
 
 | Feature | Status |
 | --- | --- |
-| Structure view: pages, elements, relationships, add and remove elements | Works (a temporary view that proves the data path) |
-| Visual canvas, element library, inspector, connectors, layout | Planned [M2] |
-| Command palette, shortcuts, onboarding | Planned [M2] |
+| Canvas: zoom, pan, fit, minimap, grid and snap, marquee and multi-select | Works |
+| Element library with search and recent items; click to insert in free space, or drag to place | Works |
+| Inline rename, contextual inspector with type-specific fields, style, position, ports | Works |
+| Connect by dragging between handles; rules decide the relationship type; invalid targets are refused | Works |
+| Quick-create menu when a connection is dropped on empty canvas | Works |
+| Reconnect an end, reverse, change type (keeps the relationship id), hide on a page | Works |
+| Groups, locking, layers, z-order, align and distribute | Works |
+| Copy, cut, paste and duplicate inside AXIOM | Works |
+| Copy and paste between browser tabs or other apps | Not supported (the sandbox has no clipboard read access) |
+| Undo and redo, autosave, save status, conflict banner | Works |
+| Auto layout: layered, tree, radial, circular, force, grid; whole page or selection | Works |
+| Command palette, jump to element, shortcuts dialog, right-click menus | Works |
+| Resizable side panels; panel and minimap preferences saved per user | Works |
+| Alignment guides while dragging | Planned [M7] |
+| Adding waypoints by dragging a connection | Planned [M7] (stored waypoints render and can be cleared) |
 
 ## Diagram types
 
@@ -71,6 +83,6 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Surface | Status |
 | --- | --- |
 | Desktop, 1280 px and wider | Works |
-| Tablet, 768 px | Works for document management |
-| Phone, 375 px | Works for document management |
+| Tablet, 768 px | Works: manager and editor with both side panels |
+| Phone, 375 px | Works: manager; editor with panels as drawers |
 | Touch targets of 44 px on coarse pointers, reduced motion, visible focus | Works |

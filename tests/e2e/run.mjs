@@ -26,6 +26,7 @@ let exitCode = 0;
 try {
   const page = await browser.newPage();
   page.on("pageerror", (e) => consoleErrors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(`console: ${m.text()}\n${m.stackTrace().slice(0, 12).map((t) => `  at ${t.url?.split("/").pop()}:${t.lineNumber}:${t.columnNumber}`).join("\n")}`); });
   await page.setViewport({ width: 1280, height: 860 });
   await page.goto(`http://localhost:${PORT}`, { waitUntil: "domcontentloaded" });
 
@@ -90,33 +91,94 @@ try {
   await f2.type("#new-diagram input", "Payments architecture");
   await f2.select("#new-diagram label:nth-of-type(3) select", "starter-graph");
   await f2.click("button[form=new-diagram]");
-  await until(`document.body.innerText.includes("Payments architecture") && document.body.innerText.includes("Elements on Page 1")`, "the structure view");
+  const nodeCount = `document.querySelectorAll(".react-flow__node").length`;
+  const edgeCount = `document.querySelectorAll(".react-flow__edge").length`;
+  const saved = `document.querySelector(".save-state")?.textContent === "Saved"`;
+  await until(`document.body.innerText.includes("Payments architecture") && ${nodeCount} === 3`, "the editor with three nodes");
   const view = await text();
   for (const name of ["Start", "Process", "Finish"]) if (!view.includes(name)) throw new Error(`Missing element ${name}`);
-  if (!view.includes("Revision 1")) throw new Error("Expected revision 1");
-  pass("a document is created from a template through the command engine and saved");
-  await page.screenshot({ path: join(SHOTS, "02-structure-desktop.png") });
+  if ((await (await frame()).evaluate(edgeCount)) !== 2) throw new Error("Expected two drawn relationships.");
+  pass("a document is created from a template and opens in the visual editor");
+  await page.screenshot({ path: join(SHOTS, "02-editor-desktop.png") });
 
-  // 4. Edit and save
+  // 4. Canvas editing: insert from the library, rename in the inspector, connect by dragging, autosave
   const f3 = await frame();
-  await f3.type("#el-name", "Cache");
-  await f3.click("button[type=submit]");
-  await until(`document.body.innerText.includes("Revision 2") && document.body.innerText.includes("Cache")`, "the saved edit");
-  pass("an edit passes through the engine, saves a new revision and shows it");
+  await f3.evaluate(() => [...document.querySelectorAll(".lib-item")].find((b) => b.textContent.trim() === "Node").click());
+  await until(`${nodeCount} === 4 && !!document.querySelector(".react-flow__node.selected")`, "the inserted, selected node");
+  await f3.click(".inspector input[aria-label=Name]", { clickCount: 3 });
+  await f3.type(".inspector input[aria-label=Name]", "Cache");
+  await page.keyboard.press("Enter");
+  await until(`[...document.querySelectorAll(".react-flow__node .ax-label")].some((l) => l.textContent === "Cache")`, "the renamed node");
+  await until(saved, "the autosave", 6000);
+  pass("library insert and inspector rename are applied and autosaved");
 
-  // 5. Persistence across a full reload
+  const nodeIdByLabel = (label) => f3.evaluate((l) => [...document.querySelectorAll(".react-flow__node")].find((n) => n.querySelector(".ax-label")?.textContent === l)?.dataset.id, label);
+  const cacheId = await nodeIdByLabel("Cache");
+  const finishId = await nodeIdByLabel("Finish");
+  const from = await (await f3.$(`.react-flow__node[data-id="${cacheId}"] .react-flow__handle-right`)).boundingBox();
+  const to = await (await f3.$(`.react-flow__node[data-id="${finishId}"] .react-flow__handle-left`)).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i += 1) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+  await page.mouse.up();
+  await until(`${edgeCount} === 3`, "the new connection");
+  pass("dragging from a handle to another element creates a typed relationship");
+
+  // 5. Auto layout is one undo step; delete and undo restore the model
+  const positions = () => f3.evaluate(() => [...document.querySelectorAll(".react-flow__node")].map((n) => `${n.dataset.id}:${n.style.transform}`).sort().join("|"));
+  const before = await positions();
+  await clickButton("Auto layout");
+  await until(`[...document.querySelectorAll("[role=menuitem]")].some((b) => b.textContent.trim() === "Grid")`, "the layout menu");
+  await f3.evaluate(() => [...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.trim() === "Grid").click());
+  for (let i = 0; i < 40 && (await positions()) === before; i += 1) await sleep(100);
+  if ((await positions()) === before) throw new Error("Auto layout did not move anything.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  for (let i = 0; i < 40 && (await positions()) !== before; i += 1) await sleep(100);
+  if ((await positions()) !== before) throw new Error("Undo did not restore the positions from before the layout.");
+  pass("auto layout moves elements in one step and undo restores them");
+
+  await f3.click(`.react-flow__node[data-id="${cacheId}"]`);
+  await until(`!!document.querySelector('.react-flow__node.selected[data-id="${cacheId}"]')`, "the selected node");
+  await page.keyboard.press("Delete");
+  await until(`${nodeCount} === 3 && ${edgeCount} === 2`, "the deletion of the node and its relationships");
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  await until(`${nodeCount} === 4 && ${edgeCount} === 3`, "undo of the deletion");
+  pass("delete removes the element with its relationships, and undo brings both back");
+
+  await page.keyboard.down("Control"); await page.keyboard.press("k"); await page.keyboard.up("Control");
+  await until(`!!document.querySelector(".palette-input")`, "the command palette");
+  await page.keyboard.type("Cache");
+  await until(`[...document.querySelectorAll(".palette-list li")].some((li) => li.textContent.startsWith("Cache"))`, "the element result");
+  await f3.evaluate(() => [...document.querySelectorAll(".palette-list li")].find((li) => li.textContent.startsWith("Cache")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+  await until(`!document.querySelector(".palette-input") && !!document.querySelector('.react-flow__node.selected[data-id="${cacheId}"]')`, "jump to element");
+  pass("the command palette finds an element and selects it");
+
+  const box = await (await f3.$(`.react-flow__node[data-id="${cacheId}"]`)).boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  await until(`[...document.querySelectorAll(".ctx-menu [role=menuitem]")].some((b) => b.textContent.startsWith("Duplicate"))`, "the context menu");
+  await f3.evaluate(() => [...document.querySelectorAll(".ctx-menu [role=menuitem]")].find((b) => b.textContent.startsWith("Duplicate")).click());
+  await until(`${nodeCount} === 5 && !document.querySelector(".ctx-menu")`, "the duplicated node");
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  await until(`${nodeCount} === 4`, "undo of the duplicate");
+  pass("the right-click menu runs editor actions, which undo like any edit");
+  await until(saved, "the autosave", 6000);
+  await page.screenshot({ path: join(SHOTS, "03-editor-edited.png") });
+
+  // 6. Persistence across a full reload
   await page.reload({ waitUntil: "domcontentloaded" });
   await until(`document.body.innerText.includes("Payments architecture") && document.body.innerText.includes("4 elements")`, "the document after reload");
   pass("the document list survives a reload (index record only, no chunk loaded)");
   await clickButton("Open Payments architecture");
-  await until(`document.body.innerText.includes("Cache") && document.body.innerText.includes("Revision 2")`, "the reopened document");
-  pass("reopening loads every chunk and restores the edited document");
+  await until(`${nodeCount} === 4 && ${edgeCount} === 3 && document.body.innerText.includes("Cache")`, "the reopened document");
+  pass("reopening restores every element, relationship and position");
 
-  // 6. Storage layout: index record plus chunks, within limits
+  // Storage layout: index record plus chunks, and a revision log
   const data = await inspector();
-  if (!data.includes("documents · 1") || !/chunks · [2-9]/.test(data)) throw new Error(`Unexpected storage layout:\n${data.slice(0, 300)}`);
-  pass("storage holds one index record and several content chunks");
-  await clickButton("Diagrams");
+  if (!data.includes("documents · 1") || !/chunks · [2-9]/.test(data) || !/history · [1-9]/.test(data)) throw new Error(`Unexpected storage layout:\n${data.slice(0, 400)}`);
+  pass("storage holds one index record, content chunks and revision history");
+  await clickButton("Back to diagrams");
 
   // 7. Organize: favorite, tags, search, filters
   await clickMenuItem("Payments architecture", "Add to favorites");
@@ -182,6 +244,12 @@ try {
     await page.screenshot({ path: join(SHOTS, `03-${name}.png`) });
     void height;
   }
+  await clickButton("Open Payments architecture");
+  await until(`${nodeCount} === 4`, "the editor on a phone");
+  await page.screenshot({ path: join(SHOTS, "04-editor-phone.png") });
+  await page.select("#viewport", "768px");
+  await sleep(500);
+  await page.screenshot({ path: join(SHOTS, "04-editor-tablet.png") });
   await page.select("#viewport", "100%");
   pass("tablet and phone layouts render (screenshots saved)");
 
@@ -192,6 +260,7 @@ try {
 } catch (error) {
   exitCode = 1;
   console.error(`FAIL ${error instanceof Error ? error.message : error}`);
+  if (consoleErrors.length) console.error(`Errors seen:\n${consoleErrors.slice(0, 10).join("\n")}`);
 } finally {
   await browser.close();
   server.kill();

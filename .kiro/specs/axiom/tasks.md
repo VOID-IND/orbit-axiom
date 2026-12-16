@@ -18,22 +18,24 @@ Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contra
 - [x] 1.10 `DocumentStore` over 1.2 commands: conditional atomic index swap, staged chunks, ≤32-change batches, list, load, conflict, trash, restore, archive, duplicate, delete, repair, quota.
 - [x] 1.11 Native export and import with validation, plus thumbnail generation.
 - [x] 1.12 Document manager UI: views, search, sort, filters, create, templates, import, rename, duplicate, move, favorite, tags, archive, trash, quota.
-- [x] 1.13 Read-only document outline view to prove load, save and reload end to end.
+- [x] 1.13 Read-only document outline view to prove load, save and reload end to end (replaced by the editor in M2).
 - [x] 1.14 Tests: core, storage, UI, and Chrome end to end through `void dev`.
 - [x] 1.15 Install into local VOID Core 0037. Verify consent and quota, Lattice node, link and relink and unlink, and the deep link (`tests/integration/void-core.mjs`).
 
 ## Milestone 2: Universal editor
 
-- [ ] 2.1 Renderer spike: `@xyflow/react` and ELK against bundle and performance budgets. Record an ADR.
-- [ ] 2.2 Canvas: zoom, pan, fit, grid, snap, guides, selection, marquee, keyboard, context menus.
-- [ ] 2.3 Element library, outline, pages and layers, contextual inspector, resizable panels.
-- [ ] 2.4 Nodes, ports, connectors, waypoints, reconnect, quick-create menu, validation hooks.
-- [ ] 2.5 Groups, nesting, locking, z-order, clipboard, duplicate.
-- [ ] 2.6 Undo and redo, autosave, save status, revision log and restore, conflict handling.
-- [ ] 2.7 Layout engine (layered, tree, radial, circular, force, grid, components, overlap reduction).
-- [ ] 2.8 Command palette, search, shortcuts, onboarding, empty states.
-- [ ] 2.9 Responsive layouts for desktop, tablet and phone.
-- [ ] 2.10 Recovery of unsaved edits through the 1.2 `prefs` recovery slot, and panel preferences.
+- [x] 2.1 Renderer spike: `@xyflow/react` 12 and ELK 0.9 against bundle and performance budgets. ADR `docs/decisions/0001-renderer-and-layout.md`.
+- [x] 2.2 Canvas: zoom, pan, fit, grid, snap, selection, marquee (Shift+drag), keyboard, context menus.
+- [ ] 2.2a Alignment guides while dragging. Not done; snap to grid only.
+- [x] 2.3 Element library (search, recent, drag or click), outline, pages and layers, contextual inspector, resizable panels.
+- [x] 2.4 Nodes, ports, connectors, reconnect, quick-create menu on an unfinished connection, validation badges.
+- [ ] 2.4a Waypoint editing on the canvas. Stored waypoints render and can be cleared; adding them by drag is not done.
+- [x] 2.5 Groups, nesting, locking, z-order, clipboard (in app), duplicate.
+- [x] 2.6 Undo and redo (200 steps), autosave, save status, revision log and restore, conflict banner with reload or save as copy.
+- [x] 2.7 Layout engine (layered, tree, radial, circular, force, grid; components separated; locked items stay put).
+- [x] 2.8 Command palette, jump to element, shortcuts dialog, empty states.
+- [x] 2.9 Responsive layouts: side panels on desktop and tablet, drawers below 720 px.
+- [x] 2.10 Recovery of unsaved edits through the `recovery` slot, and panel preferences in `preferences`.
 
 ## Milestone 3: Professional diagram engines
 

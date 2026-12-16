@@ -51,6 +51,14 @@
         "indexes": [
           "doc"
         ]
+      },
+      {
+        "name": "history",
+        "schemaPath": "schemas/history.json",
+        "schemaVersion": 1,
+        "indexes": [
+          "doc"
+        ]
       }
     ]
   },

@@ -247,3 +247,15 @@ describe("one element in several views", () => {
     expect(Object.values(out.doc.placements).filter((p) => p.entityId === refs.a)).toHaveLength(2);
   });
 });
+
+describe("relationship type changes", () => {
+  it("changes the type in place, keeping the id, and still applies the rules", () => {
+    const { doc, refs } = twoLinked();
+    const changed = run(doc, [{ op: "relationship.update", id: refs.r, patch: { type: "contains" } }]);
+    if (!changed.ok) throw new Error(JSON.stringify(changed.errors));
+    expect(changed.doc.relationships[refs.r!]!.type).toBe("contains");
+    expect(Object.values(changed.doc.routes)[0]!.relationshipId).toBe(refs.r);
+    const self = run(doc, [{ op: "relationship.update", id: refs.r, patch: { type: "contains", target: { entityId: refs.a } } }]);
+    expect(self.ok).toBe(false);
+  });
+});

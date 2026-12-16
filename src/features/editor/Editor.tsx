@@ -1,0 +1,590 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
+import type { AxiomDocument, LayoutConfig } from "../../core/schema/document";
+import { canonicalJson } from "../../core/storage/canonical";
+import { exportNative } from "../../core/storage/native";
+import { validateDocument } from "../../core/validation/run";
+import { Dialog } from "../../components/Dialog";
+import { Icon } from "../../components/Icon";
+import { Menu } from "../../components/Menu";
+import { getDiagramType } from "../../diagram-types/registry";
+import { CorruptDocumentError, NotFoundError } from "../../integrations/vdk/store";
+import { computeLayout, type LayoutAlgorithm } from "../../layout";
+import { EditorSession, parseRecovery, type SaveState } from "../../state/session";
+import { READ_ONLY_HINT, useAxiom } from "../document-manager/context";
+import { clipRef, copySelection, deleteSelection, EMPTY_SELECTION, groupSelection, pasteOperations, zOrder, type ClipboardData, type Selection } from "./actions";
+import { Canvas } from "./Canvas";
+import { CommandPalette, SHORTCUTS, type PaletteAction } from "./CommandPalette";
+import { DEFAULT_PREFS, EditorProvider, type EditorContextValue, type Prefs } from "./EditorContext";
+import { Inspector } from "./Inspector";
+import { Library } from "./Library";
+import { HistoryPanel, PagesPanel, ValidationPanel } from "./SidePanels";
+
+type Load =
+  | { kind: "loading" }
+  | { kind: "error"; message: string; recoverable: boolean }
+  | { kind: "ready"; session: EditorSession; recovered: AxiomDocument | null };
+
+interface EditorProps {
+  recordId: string;
+  /** An element to select once the diagram opens (a Lattice or deep link). */
+  focusElement?: string;
+  onBack: () => void;
+  onOpen: (recordId: string) => void;
+}
+
+/** Loads a document, offers unsaved changes from an earlier session, and hosts the editor. */
+export function Editor({ recordId, focusElement, onBack, onOpen }: EditorProps) {
+  const { store, notify, prefs } = useAxiom();
+  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const generation = useRef(0);
+
+  const open = useCallback(async () => {
+    const mine = ++generation.current;
+    setLoad({ kind: "loading" });
+    try {
+      const loaded = await store.load(recordId);
+      const slot = await prefs.get("recovery").catch(() => null);
+      const recovered = parseRecovery(slot, recordId, loaded.doc.revision);
+      const differs = recovered && canonicalJson({ ...recovered, updatedAt: "" }) !== canonicalJson({ ...loaded.doc, updatedAt: "" });
+      if (mine !== generation.current) return;
+      const session = new EditorSession({
+        store, recordId, doc: loaded.doc, onError: (m) => notify(m, "error"),
+        recovery: {
+          get: () => prefs.get("recovery"),
+          set: (v) => prefs.set("recovery", v as Record<string, unknown>),
+          clear: () => prefs.clear("recovery"),
+        },
+      });
+      setLoad({ kind: "ready", session, recovered: differs ? recovered : null });
+    } catch (reason) {
+      if (mine !== generation.current) return;
+      const message =
+        reason instanceof NotFoundError ? "This diagram no longer exists."
+        : reason instanceof CorruptDocumentError ? `${reason.message}${reason.detail?.[0] ? ` ${reason.detail[0]}` : ""}`
+        : reason instanceof Error ? reason.message : "The diagram could not be opened.";
+      setLoad({ kind: "error", message, recoverable: !(reason instanceof NotFoundError) });
+    }
+  }, [store, recordId, prefs, notify]);
+
+  useEffect(() => { void open(); }, [open]);
+
+  // Leaving the editor saves pending edits first. A conflicted session has nothing it may save.
+  const session = load.kind === "ready" ? load.session : null;
+  useEffect(() => {
+    if (!session) return;
+    const flush = () => { void session.save(); };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      void session.save().finally(() => session.dispose());
+    };
+  }, [session]);
+
+  if (load.kind === "loading") return <div className="editor-msg"><p role="status" className="muted">Opening diagram…</p></div>;
+  if (load.kind === "error") {
+    return (
+      <div className="editor-msg">
+        <div className="error-box" role="alert"><span>{load.message}</span>{load.recoverable && <button type="button" className="btn" onClick={() => void open()}>Try again</button>}</div>
+        <button type="button" className="btn" onClick={onBack}><Icon name="back" size={14} />Back to diagrams</button>
+      </div>
+    );
+  }
+  return (
+    <ReactFlowProvider>
+      <EditorShell key={load.session.recordId + generation.current} session={load.session} recovered={load.recovered} focusElement={focusElement}
+        onBack={async () => { await load.session.save(); onBack(); }} onReload={() => void open()} onOpen={onOpen} />
+    </ReactFlowProvider>
+  );
+}
+
+let clipboard: ClipboardData | null = null;
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? "⌘" : "Ctrl+";
+
+function useNarrow(query = "(max-width: 720px)") {
+  const [narrow, setNarrow] = useState(() => typeof matchMedia !== "undefined" && matchMedia(query).matches);
+  useEffect(() => {
+    const mq = matchMedia(query);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return narrow;
+}
+
+const SAVE_TEXT: Record<SaveState, string> = { saved: "Saved", dirty: "Unsaved changes", saving: "Saving…", conflict: "Not saved: conflict", error: "Not saved" };
+const LAYOUTS: Array<[LayoutAlgorithm, string]> = [["layered", "Layered"], ["tree", "Tree"], ["radial", "Radial"], ["circular", "Circular"], ["force", "Force-directed"], ["grid", "Grid"]];
+type LeftTab = "library" | "pages" | "problems" | "history";
+
+function fileName(title: string, ext: string) {
+  return `${title.replace(/[^A-Za-z0-9 _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "diagram"}.${ext}`;
+}
+
+function isTyping(target: EventTarget | null) {
+  const el = target as HTMLElement | null;
+  return Boolean(el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)));
+}
+
+function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpen }: {
+  session: EditorSession; recovered: AxiomDocument | null; focusElement?: string;
+  onBack: () => void; onReload: () => void; onOpen: (recordId: string) => void;
+}) {
+  const { canWrite, notify, download, confirm, prefs: slots } = useAxiom();
+  const snap = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const { doc } = snap;
+  const flow = useReactFlow();
+  const narrow = useNarrow();
+  const type = getDiagramType(doc.type);
+  const pages = useMemo(() => [...doc.pages].sort((a, b) => a.order - b.order), [doc.pages]);
+
+  const [pageId, setPageIdState] = useState(() => {
+    const target = focusElement && (doc.placements[focusElement] ?? Object.values(doc.placements).find((p) => p.entityId === focusElement));
+    return target ? target.pageId : pages[0]!.id;
+  });
+  const [selection, setSelectionState] = useState<Selection>(EMPTY_SELECTION);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [prefs, setPrefsState] = useState<Prefs>(DEFAULT_PREFS);
+  const [leftTab, setLeftTab] = useState<LeftTab>("library");
+  const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
+  const [recovery, setRecovery] = useState(recovered);
+  const [exportText, setExportText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pasteCount = useRef(0);
+
+  // Preferences are per user. They load once and save shortly after a change.
+  const prefsLoaded = useRef(false);
+  useEffect(() => {
+    slots.get("preferences").then((v) => {
+      const editor = v?.editor;
+      if (editor && typeof editor === "object") setPrefsState((p) => ({ ...p, ...(editor as Partial<Prefs>) }));
+    }, () => undefined).finally(() => { prefsLoaded.current = true; });
+  }, [slots]);
+  useEffect(() => {
+    if (!prefsLoaded.current) return;
+    const t = setTimeout(() => void slots.set("preferences", { editor: { ...prefs } }).catch(() => undefined), 500);
+    return () => clearTimeout(t);
+  }, [prefs, slots]);
+  const setPrefs = useCallback((next: Partial<Prefs>) => setPrefsState((p) => ({ ...p, ...next })), []);
+
+  const setPageId = useCallback((id: string) => {
+    setPageIdState(id);
+    setSelectionState(EMPTY_SELECTION);
+    setEditingId(null);
+    setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1.2, duration: 160 }), 40);
+  }, [flow]);
+  const setSelection = useCallback((sel: Selection) => setSelectionState(sel), []);
+
+  // The page can disappear through undo or a restore. Fall back to the first page.
+  useEffect(() => { if (!doc.pages.some((p) => p.id === pageId)) setPageIdState(pages[0]!.id); }, [doc.pages, pages, pageId]);
+  // Drop selected ids that no longer exist.
+  useEffect(() => {
+    const alive = (id: string) => Boolean(doc.placements[id] || doc.annotations[id] || doc.groups[id] || doc.charts[id]);
+    const nodes = selection.nodes.filter(alive);
+    const edges = selection.edges.filter((id) => doc.routes[id]);
+    if (nodes.length !== selection.nodes.length || edges.length !== selection.edges.length) setSelectionState({ nodes, edges });
+  }, [doc, selection]);
+
+  const focus = useCallback((id: string) => {
+    const d = session.document;
+    const route = d.routes[id];
+    if (route) {
+      const rel = d.relationships[route.relationshipId];
+      const ends = Object.values(d.placements).filter((p) => p.pageId === route.pageId && (p.entityId === rel?.source.entityId || p.entityId === rel?.target.entityId)).map((p) => ({ id: p.id }));
+      setSelectionState({ nodes: [], edges: [id] });
+      setTimeout(() => void flow.fitView({ nodes: ends, padding: 0.5, maxZoom: 1.2, duration: 200 }), 60);
+      return;
+    }
+    setSelectionState({ nodes: [id], edges: [] });
+    setTimeout(() => void flow.fitView({ nodes: [{ id }], padding: 0.6, maxZoom: 1.2, duration: 200 }), 60);
+  }, [session, flow]);
+
+  useEffect(() => {
+    if (!focusElement) return;
+    const d = session.document;
+    const p = d.placements[focusElement] ?? Object.values(d.placements).find((x) => x.entityId === focusElement);
+    if (p) focus(p.id);
+  }, [focusElement]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const apply = useCallback((commands: unknown[], label: string) => {
+    if (!canWrite) { notify(READ_ONLY_HINT, "error"); return false; }
+    if (commands.length === 0) return false;
+    const out = session.apply(commands, label);
+    if (!out.ok) notify(out.errors[0]?.message ?? "That change is not allowed.", "error");
+    return out.ok;
+  }, [canWrite, session, notify]);
+  const operations = useCallback((ops: unknown[], label: string) => {
+    if (!canWrite) { notify(READ_ONLY_HINT, "error"); return null; }
+    if (ops.length === 0) return null;
+    const out = session.applyOperations({ operations: ops }, label);
+    if (!out.ok) { notify(out.errors[0]?.message ?? "That change is not allowed.", "error"); return null; }
+    return out.created;
+  }, [canWrite, session, notify]);
+
+  // ── actions ──
+  const runLayout = useCallback(async (algorithm?: LayoutAlgorithm, onlySelection = false) => {
+    if (!canWrite) return notify(READ_ONLY_HINT, "error");
+    const d = session.document;
+    const base: LayoutConfig = d.layouts[pageId] ?? type?.defaultLayout ?? { algorithm: "layered", direction: "right", spacing: 60 };
+    const config: LayoutConfig = { ...base, ...(algorithm ? { algorithm } : {}) };
+    const placementIds = onlySelection ? selection.nodes.filter((id) => d.placements[id]) : undefined;
+    if (onlySelection && !placementIds?.length) return notify("Select elements to lay out.", "info");
+    setBusy(true);
+    try {
+      const result = await computeLayout(d, { pageId, placementIds, config });
+      const commands: unknown[] = algorithm && algorithm !== base.algorithm ? [{ op: "layout.set", pageId, config }] : [];
+      if (result.moved === 0 && commands.length === 0) notify("The layout is already up to date.", "info");
+      else if (apply([...commands, ...result.commands], `Auto layout (${config.algorithm})`)) setTimeout(() => void flow.fitView({ padding: 0.2, maxZoom: 1.2, duration: 200 }), 40);
+      if (result.skippedLocked) notify(`${result.skippedLocked} locked element${result.skippedLocked === 1 ? " was" : "s were"} left in place.`, "info");
+    } catch (error) {
+      notify(error instanceof Error ? `Layout failed: ${error.message}` : "Layout failed.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }, [canWrite, session, pageId, type, selection, apply, flow, notify]);
+
+  const copy = useCallback((cut = false) => {
+    const data = copySelection(session.document, selection);
+    if (!data) return;
+    clipboard = data;
+    pasteCount.current = 0;
+    void navigator.clipboard?.writeText(JSON.stringify(data)).catch(() => undefined);
+    if (cut && apply(deleteSelection(session.document, selection), "Cut")) setSelectionState(EMPTY_SELECTION);
+  }, [session, selection, apply]);
+
+  const paste = useCallback((data: ClipboardData | null = clipboard) => {
+    if (!data) return;
+    if (data.docType !== session.document.type) notify("Elements that this diagram type does not support were skipped.", "info");
+    pasteCount.current += 1;
+    const created = operations(pasteOperations(session.document, data, pageId, 32 * pasteCount.current), "Paste");
+    if (!created) return;
+    const nodes = [...data.placements, ...data.annotations].map((x) => created[clipRef(x.id)]).filter((id): id is string => Boolean(id));
+    setSelectionState({ nodes, edges: [] });
+  }, [session, pageId, operations, notify]);
+
+  const duplicate = useCallback(() => {
+    const data = copySelection(session.document, selection);
+    if (!data) return;
+    const created = operations(pasteOperations(session.document, data, pageId, 24), "Duplicate");
+    if (created) setSelectionState({ nodes: [...data.placements, ...data.annotations].map((x) => created[clipRef(x.id)]).filter((id): id is string => Boolean(id)), edges: [] });
+  }, [session, selection, pageId, operations]);
+
+  const remove = useCallback(() => {
+    if (apply(deleteSelection(session.document, selection), "Delete")) setSelectionState(EMPTY_SELECTION);
+  }, [session, selection, apply]);
+
+  const selectAll = useCallback(() => {
+    const d = session.document;
+    const hidden = new Set(d.layers.filter((l) => !l.visible).map((l) => l.id));
+    setSelectionState({
+      nodes: [...Object.values(d.placements), ...Object.values(d.annotations)].filter((x) => x.pageId === pageId && !hidden.has(x.layerId)).map((x) => x.id),
+      edges: Object.values(d.routes).filter((r) => r.pageId === pageId && !hidden.has(r.layerId)).map((r) => r.id),
+    });
+  }, [session, pageId]);
+
+  const group = useCallback(() => {
+    const created = operations(groupSelection(session.document, selection), "Group");
+    if (created?.$group) setSelectionState({ nodes: [created.$group], edges: [] });
+  }, [session, selection, operations]);
+
+  const ungroup = useCallback(() => {
+    const d = session.document;
+    const ids = selection.nodes.filter((id) => d.groups[id]);
+    if (ids.length && apply(ids.map((id) => ({ op: "group.delete", id })), "Ungroup")) setSelectionState(EMPTY_SELECTION);
+  }, [session, selection, apply]);
+
+  const nudge = useCallback((dx: number, dy: number) => {
+    const d = session.document;
+    const ids = selection.nodes.filter((id) => d.placements[id] && !d.placements[id]!.locked);
+    const commands: unknown[] = ids.length ? [{ op: "placement.move", ids, dx, dy }] : [];
+    for (const id of selection.nodes) {
+      const a = d.annotations[id];
+      if (a && !a.locked) commands.push({ op: "annotation.update", id, patch: { x: a.x + dx, y: a.y + dy } });
+    }
+    apply(commands, "Move");
+  }, [session, selection, apply]);
+
+  const exportJson = useCallback(async () => {
+    const text = exportNative(session.document);
+    const name = fileName(session.document.title, "axiom.json");
+    try {
+      if (await download(name, new TextEncoder().encode(text).buffer as ArrayBuffer)) notify(`Exported ${name}.`, "success");
+    } catch {
+      setExportText(text); // Hosts without downloads: show the text so it can be copied.
+    }
+  }, [session, download, notify]);
+
+  const saveAsCopy = useCallback(async () => {
+    try {
+      const id = await session.saveAsCopy();
+      notify("Saved your version as a new diagram.", "success");
+      onOpen(id);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The copy could not be saved.", "error");
+    }
+  }, [session, notify, onOpen]);
+
+  const togglePanel = useCallback((side: "left" | "right") => {
+    if (narrow) setDrawer((d) => (d === side ? null : side));
+    else setPrefs(side === "left" ? { left: !prefs.left } : { right: !prefs.right });
+  }, [narrow, prefs, setPrefs]);
+  const showLeft = useCallback((tab: LeftTab) => {
+    setLeftTab(tab);
+    if (narrow) setDrawer("left");
+    else setPrefs({ left: true });
+  }, [narrow, setPrefs]);
+  const focusMode = !prefs.left && !prefs.right;
+
+  const selected = selection.nodes.length + selection.edges.length;
+  const hasGroup = selection.nodes.some((id) => doc.groups[id]);
+  const actions: PaletteAction[] = useMemo(() => [
+    { id: "undo", label: snap.undoLabel ? `Undo ${snap.undoLabel}` : "Undo", shortcut: `${MOD}Z`, disabled: !snap.canUndo || !canWrite, run: () => session.undo() },
+    { id: "redo", label: snap.redoLabel ? `Redo ${snap.redoLabel}` : "Redo", shortcut: `⇧${MOD}Z`, disabled: !snap.canRedo || !canWrite, run: () => session.redo() },
+    { id: "save", label: "Save now", shortcut: `${MOD}S`, disabled: !canWrite, run: () => void session.save() },
+    ...LAYOUTS.map(([id, name]) => ({ id: `layout-${id}`, label: `Auto layout: ${name}`, disabled: !canWrite, run: () => void runLayout(id) })),
+    { id: "layout-sel", label: "Auto layout selection", disabled: !canWrite || selection.nodes.length < 2, run: () => void runLayout(undefined, true) },
+    { id: "fit", label: "Fit to screen", shortcut: "⇧1", run: () => void flow.fitView({ padding: 0.2, duration: 200 }) },
+    { id: "select-all", label: "Select all on page", shortcut: `${MOD}A`, run: selectAll },
+    { id: "copy", label: "Copy", shortcut: `${MOD}C`, disabled: selection.nodes.length === 0, run: () => copy() },
+    { id: "cut", label: "Cut", shortcut: `${MOD}X`, disabled: !canWrite || selection.nodes.length === 0, run: () => copy(true) },
+    { id: "paste", label: "Paste", shortcut: `${MOD}V`, disabled: !canWrite || !clipboard, run: () => paste() },
+    { id: "rename", label: "Rename", shortcut: "Enter", disabled: !canWrite || selection.nodes.length !== 1 || !(doc.placements[selection.nodes[0]!] || doc.annotations[selection.nodes[0]!]), run: () => setEditingId(selection.nodes[0]!) },
+    { id: "front", label: "Bring to front", disabled: !canWrite || selection.nodes.length === 0, run: () => apply(zOrder(session.document, selection, "front"), "Bring to front") },
+    { id: "back", label: "Send to back", disabled: !canWrite || selection.nodes.length === 0, run: () => apply(zOrder(session.document, selection, "back"), "Send to back") },
+    { id: "lock", label: "Lock or unlock", disabled: !canWrite || selection.nodes.length === 0, run: () => {
+      const d = session.document;
+      const ps = selection.nodes.map((id) => d.placements[id]).filter((p): p is NonNullable<typeof p> => Boolean(p));
+      const lock = ps.some((p) => !p.locked);
+      apply(ps.map((p) => ({ op: "placement.update", id: p.id, patch: { locked: lock } })), lock ? "Lock" : "Unlock");
+    } },
+    { id: "hide-route", label: "Hide connection on this page", disabled: !canWrite || selection.edges.length === 0, run: () => { if (apply(selection.edges.map((id) => ({ op: "route.delete", id })), "Hide on page")) setSelectionState(EMPTY_SELECTION); } },
+    { id: "duplicate", label: "Duplicate selection", shortcut: `${MOD}D`, disabled: !canWrite || selected === 0, run: duplicate },
+    { id: "group", label: "Group selection", shortcut: `${MOD}G`, disabled: !canWrite || selection.nodes.length < 2, run: group },
+    { id: "ungroup", label: "Ungroup", shortcut: `⇧${MOD}G`, disabled: !canWrite || !hasGroup, run: ungroup },
+    { id: "delete", label: "Delete selection", shortcut: "Delete", disabled: !canWrite || selected === 0, run: remove },
+    { id: "add-page", label: "Add page", disabled: !canWrite, run: () => { const c = operations([{ op: "page.create", id: "$p", value: { name: `Page ${doc.pages.length + 1}` } }], "Add page"); if (c?.$p) setPageId(c.$p); } },
+    ...pages.filter((p) => p.id !== pageId).map((p) => ({ id: `page-${p.id}`, label: `Go to page: ${p.name}`, run: () => setPageId(p.id) })),
+    { id: "problems", label: "Show problems", run: () => showLeft("problems") },
+    { id: "history", label: "Show revision history", run: () => showLeft("history") },
+    { id: "library", label: "Show element library", run: () => showLeft("library") },
+    { id: "grid", label: doc.view.grid.enabled ? "Hide grid" : "Show grid", disabled: !canWrite, run: () => apply([{ op: "document.update", patch: { view: { grid: { ...doc.view.grid, enabled: !doc.view.grid.enabled } } } }], "Grid") },
+    { id: "minimap", label: prefs.minimap ? "Hide minimap" : "Show minimap", run: () => setPrefs({ minimap: !prefs.minimap }) },
+    { id: "focus", label: focusMode ? "Show panels" : "Focus mode (hide panels)", run: () => setPrefs(focusMode ? { left: true, right: true } : { left: false, right: false }) },
+    { id: "export-json", label: "Export AXIOM JSON", run: () => void exportJson() },
+    { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", run: () => setShortcuts(true) },
+  ], [copy, paste, snap, canWrite, session, runLayout, flow, selectAll, duplicate, group, ungroup, remove, operations, doc, pages, pageId, setPageId, showLeft, apply, prefs, setPrefs, focusMode, exportJson, selected, selection, hasGroup]);
+
+  // ── keyboard ──
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  keys.current = (e: KeyboardEvent) => {
+    if (palette || shortcuts || exportText !== null || document.querySelector("[aria-modal='true']")) return;
+    const mod = e.metaKey || e.ctrlKey;
+    const k = e.key.toLowerCase();
+    if (mod && k === "k") { e.preventDefault(); setPalette(true); return; }
+    if (mod && k === "s") { e.preventDefault(); void session.save(); return; }
+    if (isTyping(e.target) || editingId) return;
+    const target = e.target as HTMLElement | null;
+    const focusedNode = target?.closest?.(".react-flow__node")?.getAttribute("data-id");
+    const step = (doc.view.grid.snap ? doc.view.grid.size : 1) * (e.shiftKey ? 4 : 1);
+    const run = (fn: () => void) => { e.preventDefault(); fn(); };
+    if (mod && k === "z") return run(() => (e.shiftKey ? session.redo() : session.undo()));
+    if (mod && k === "y") return run(() => session.redo());
+    if (mod && k === "c") return run(() => copy());
+    if (mod && k === "x") return run(() => copy(true));
+    if (mod && k === "v") return run(() => paste());
+    if (mod && k === "d") return run(duplicate);
+    if (mod && k === "a") return run(selectAll);
+    if (mod && k === "g") return run(e.shiftKey ? ungroup : group);
+    if (mod) return;
+    if (k === "delete" || k === "backspace") return run(remove);
+    if (k === "escape") return run(() => setSelectionState(EMPTY_SELECTION));
+    if (k === "?") return run(() => setShortcuts(true));
+    if (e.shiftKey && (e.code === "Digit1" || k === "!")) return run(() => void flow.fitView({ padding: 0.2, duration: 200 }));
+    if (e.shiftKey && k === "l") return run(() => void runLayout());
+    if (k === "+" || k === "=") return run(() => void flow.zoomIn({ duration: 120 }));
+    if (k === "-" || k === "_") return run(() => void flow.zoomOut({ duration: 120 }));
+    if ((k === "enter" || k === " ") && focusedNode && !selection.nodes.includes(focusedNode)) return run(() => setSelectionState({ nodes: [focusedNode], edges: [] }));
+    if (k === "enter" && selection.nodes.length === 1 && canWrite) {
+      const id = selection.nodes[0]!;
+      if (doc.placements[id] || doc.annotations[id]) return run(() => setEditingId(id));
+    }
+    const arrows: Record<string, [number, number]> = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] };
+    if (arrows[k] && selection.nodes.length && canWrite) return run(() => nudge(...arrows[k]!));
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  const problems = useMemo(() => validateDocument(doc), [doc]);
+  const errors = problems.filter((p) => p.severity === "error").length;
+
+  const ctx: EditorContextValue = {
+    session, canWrite, pageId, setPageId, selection, setSelection, focus, notify, prefs, setPrefs,
+    openPalette: () => setPalette(true), openShortcuts: () => setShortcuts(true), editingId, setEditingId, actions,
+  };
+
+  const leftOpen = narrow ? drawer === "left" : prefs.left;
+  const rightOpen = narrow ? drawer === "right" : prefs.right;
+  const leftPanel = (
+    <aside className={`side side-left${narrow ? " drawer" : ""}`} aria-label="Library and document panels" style={narrow ? undefined : ({ "--ax-w": `${prefs.leftWidth}px` } as React.CSSProperties)}>
+      <div className="tabs" role="tablist" aria-label="Panels">
+        {([["library", "Library"], ["pages", "Pages"], ["problems", problems.length ? `Problems ${problems.length}` : "Problems"], ["history", "History"]] as Array<[LeftTab, string]>).map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={leftTab === id} aria-controls={`tabpanel-${id}`} className="tab" onClick={() => setLeftTab(id)}>{label}</button>
+        ))}
+      </div>
+      {!narrow && <Resizer side="left" width={prefs.leftWidth} onChange={(leftWidth) => setPrefs({ leftWidth })} />}
+      <div className="side-body" role="tabpanel" id={`tabpanel-${leftTab}`} aria-labelledby={`tab-${leftTab}`}>
+        {leftTab === "library" && <Library />}
+        {leftTab === "pages" && <PagesPanel />}
+        {leftTab === "problems" && <ValidationPanel />}
+        {leftTab === "history" && <HistoryPanel />}
+      </div>
+    </aside>
+  );
+
+  return (
+    <EditorProvider value={ctx}>
+      <div className={`editor${focusMode ? " focus-mode" : ""}`} data-save={snap.save}>
+        <header className="editor-head">
+          <button type="button" className="icon-btn" onClick={onBack} aria-label="Back to diagrams" title="Back to diagrams"><Icon name="back" /></button>
+          <button type="button" className="icon-btn" onClick={() => togglePanel("left")} aria-pressed={leftOpen} aria-label={leftOpen ? "Hide left panel" : "Show left panel"} title="Library, pages, problems and history"><Icon name="sidebar" /></button>
+          <div className="editor-title">
+            <h1 className="page-title" title={doc.title}>{doc.title}</h1>
+            <span className="muted small hide-narrow">{type?.name ?? doc.type}</span>
+          </div>
+          <span className="save-state" role="status" aria-live="polite" data-status={snap.save}>{SAVE_TEXT[snap.save]}</span>
+          {snap.save === "error" && <button type="button" className="btn small-btn" onClick={() => void session.save()}>Retry</button>}
+          <div className="head-actions">
+            <button type="button" className="icon-btn" disabled={!snap.canUndo || !canWrite} onClick={() => session.undo()} aria-label={snap.undoLabel ? `Undo ${snap.undoLabel}` : "Undo"} title={`Undo (${MOD}Z)`}><Icon name="undo" /></button>
+            <button type="button" className="icon-btn" disabled={!snap.canRedo || !canWrite} onClick={() => session.redo()} aria-label={snap.redoLabel ? `Redo ${snap.redoLabel}` : "Redo"} title={`Redo (⇧${MOD}Z)`}><Icon name="redo" /></button>
+            <Menu label="Auto layout" align="end" trigger={<><Icon name="layout" size={14} /><span className="hide-narrow">{busy ? "Laying out…" : "Layout"}</span></>}
+              items={[
+                ...LAYOUTS.map(([id, name]) => ({ label: name, onSelect: () => void runLayout(id), disabled: !canWrite || busy })),
+                { label: "Lay out selection only", onSelect: () => void runLayout(undefined, true), disabled: !canWrite || busy || selection.nodes.length < 2, separatorBefore: true },
+              ]} />
+            <button type="button" className={`btn${errors ? " has-errors" : ""}`} onClick={() => showLeft("problems")} title="Validation problems"
+              aria-label={problems.length ? `${problems.length} problem${problems.length === 1 ? "" : "s"}, ${errors} error${errors === 1 ? "" : "s"}` : "No problems"}>
+              <Icon name="check" size={14} /><span>{problems.length}</span>
+            </button>
+            <Menu label="Export" align="end" trigger={<><Icon name="import" size={14} /><span className="hide-narrow">Export</span></>}
+              items={[{ label: "AXIOM JSON (full fidelity)", onSelect: () => void exportJson() }]} />
+            <button type="button" className="icon-btn" onClick={() => setPalette(true)} aria-label="Command palette" title={`Command palette (${MOD}K)`}><Icon name="search" /></button>
+            <button type="button" className="icon-btn" onClick={() => togglePanel("right")} aria-pressed={rightOpen} aria-label={rightOpen ? "Hide inspector" : "Show inspector"} title="Inspector"><Icon name="inspector" /></button>
+          </div>
+        </header>
+
+        {!canWrite && <div className="banner" role="note">{READ_ONLY_HINT} You can view, search and export this diagram.</div>}
+        {snap.save === "conflict" && (
+          <div className="banner danger" role="alert">
+            <span>Someone saved a newer version of this diagram. Your recent changes are still on screen but not saved.</span>
+            <span className="banner-actions">
+              <button type="button" className="btn small-btn" onClick={() => void saveAsCopy()}>Save mine as a copy</button>
+              <button type="button" className="btn small-btn" onClick={async () => { if (await confirm("Reload the latest version? Your unsaved changes will be lost.")) onReload(); }}>Reload latest</button>
+            </span>
+          </div>
+        )}
+        {recovery && canWrite && (
+          <div className="banner" role="alert">
+            <span>Unsaved changes from your last session were found for this diagram.</span>
+            <span className="banner-actions">
+              <button type="button" className="btn small-btn" onClick={() => { if (session.replaceDocument(recovery, "Restore unsaved changes")) notify("Restored your unsaved changes.", "success"); setRecovery(null); }}>Restore</button>
+              <button type="button" className="btn small-btn" onClick={() => { void slots.clear("recovery").catch(() => undefined); setRecovery(null); }}>Discard</button>
+            </span>
+          </div>
+        )}
+
+        <div className="editor-body">
+          {leftOpen && leftPanel}
+          <main id="main" className="editor-canvas" aria-label={`Canvas, page ${pages.find((p) => p.id === pageId)?.name ?? ""}`}>
+            <Canvas />
+            {Object.values(doc.placements).every((p) => p.pageId !== pageId) && Object.values(doc.annotations).every((a) => a.pageId !== pageId) && (
+              <div className="canvas-empty" aria-hidden={!canWrite}>
+                <p>{canWrite ? "This page is empty. Add elements from the library, or drag one onto the canvas." : "This page is empty."}</p>
+                {canWrite && <button type="button" className="btn small-btn" onClick={() => showLeft("library")}>Open library</button>}
+              </div>
+            )}
+          </main>
+          {rightOpen && <aside className={`side side-right${narrow ? " drawer" : ""}`} aria-label="Inspector panel" style={narrow ? undefined : ({ "--ax-w": `${prefs.rightWidth}px` } as React.CSSProperties)}>
+            {!narrow && <Resizer side="right" width={prefs.rightWidth} onChange={(rightWidth) => setPrefs({ rightWidth })} />}<Inspector /></aside>}
+          {narrow && drawer && <button type="button" className="drawer-scrim" aria-label="Close panel" onClick={() => setDrawer(null)} />}
+        </div>
+
+        <StatusBar pages={pages} pageId={pageId} setPageId={setPageId} selected={selected} prefs={prefs} setPrefs={setPrefs} onShortcuts={() => setShortcuts(true)} />
+      </div>
+
+      {palette && <CommandPalette actions={actions} onClose={() => setPalette(false)} />}
+      {shortcuts && (
+        <Dialog title="Keyboard shortcuts" width={520} onClose={() => setShortcuts(false)} actions={<button type="button" className="btn" onClick={() => setShortcuts(false)} data-autofocus>Close</button>}>
+          <dl className="shortcut-list">
+            {SHORTCUTS.map(([what, keys]) => <div key={what}><dt>{what}</dt><dd><kbd>{isMac ? keys : keys.replace(/⌘/g, "Ctrl+")}</kbd></dd></div>)}
+          </dl>
+        </Dialog>
+      )}
+      {exportText !== null && (
+        <Dialog title="AXIOM JSON" width={640} onClose={() => setExportText(null)} actions={<button type="button" className="btn" onClick={() => setExportText(null)}>Close</button>}>
+          <p className="muted small">This VOID host cannot save files. Select the text below and copy it.</p>
+          <textarea className="input code" readOnly rows={12} value={exportText} onFocus={(e) => e.target.select()} data-autofocus />
+        </Dialog>
+      )}
+    </EditorProvider>
+  );
+}
+
+function StatusBar({ pages, pageId, setPageId, selected, prefs, setPrefs, onShortcuts }: {
+  pages: AxiomDocument["pages"]; pageId: string; setPageId: (id: string) => void; selected: number;
+  prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; onShortcuts: () => void;
+}) {
+  const { zoom } = useViewport();
+  const flow = useReactFlow();
+  return (
+    <footer className="statusbar">
+      <label className="status-page">
+        <span className="sr-only">Page</span>
+        <select className="input" value={pageId} onChange={(e) => setPageId(e.target.value)} aria-label="Current page">
+          {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      <span className="muted small" aria-live="polite">{selected ? `${selected} selected` : ""}</span>
+      <span className="spacer" />
+      <button type="button" className="btn small-btn" onClick={() => void flow.zoomOut({ duration: 120 })} aria-label="Zoom out">−</button>
+      <button type="button" className="btn small-btn zoom" onClick={() => void flow.zoomTo(1, { duration: 120 })} title="Reset zoom to 100%" aria-label={`Zoom ${Math.round(zoom * 100)}%. Reset to 100%`}>{Math.round(zoom * 100)}%</button>
+      <button type="button" className="btn small-btn" onClick={() => void flow.zoomIn({ duration: 120 })} aria-label="Zoom in">+</button>
+      <button type="button" className="btn small-btn" onClick={() => void flow.fitView({ padding: 0.2, duration: 200 })}>Fit</button>
+      <button type="button" className="btn small-btn hide-narrow" aria-pressed={prefs.minimap} onClick={() => setPrefs({ minimap: !prefs.minimap })}>Minimap</button>
+      <button type="button" className="btn small-btn hide-narrow" onClick={onShortcuts} aria-label="Keyboard shortcuts">?</button>
+    </footer>
+  );
+}
+
+const MIN_PANEL = 196;
+const MAX_PANEL = 480;
+
+/** A drag handle on a panel's inner edge. Arrow keys resize by 16 px for keyboard users. */
+function Resizer({ side, width, onChange }: { side: "left" | "right"; width: number; onChange: (w: number) => void }) {
+  const clamp = (w: number) => Math.round(Math.min(MAX_PANEL, Math.max(MIN_PANEL, w)));
+  const start = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const x0 = e.clientX;
+    const panel = (e.currentTarget as HTMLElement).parentElement!;
+    const w0 = panel.getBoundingClientRect().width;
+    const move = (ev: PointerEvent) => onChange(clamp(w0 + (side === "left" ? ev.clientX - x0 : x0 - ev.clientX)));
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return (
+    <div className={`resizer resizer-${side}`} role="separator" aria-orientation="vertical" aria-label={side === "left" ? "Resize left panel" : "Resize inspector"}
+      aria-valuemin={MIN_PANEL} aria-valuemax={MAX_PANEL} aria-valuenow={width} tabIndex={0} onPointerDown={start}
+      onDoubleClick={() => onChange(side === "left" ? DEFAULT_PREFS.leftWidth : DEFAULT_PREFS.rightWidth)}
+      onKeyDown={(e) => {
+        const grow = side === "left" ? "ArrowRight" : "ArrowLeft";
+        const shrink = side === "left" ? "ArrowLeft" : "ArrowRight";
+        if (e.key === grow) { e.preventDefault(); e.stopPropagation(); onChange(clamp(width + 16)); }
+        if (e.key === shrink) { e.preventDefault(); e.stopPropagation(); onChange(clamp(width - 16)); }
+      }} />
+  );
+}

@@ -36,6 +36,7 @@ const RelationshipCreate = RelationshipSchema.omit({ id: true, direction: true, 
   attrs: RelationshipSchema.shape.attrs.optional(),
 }).strict();
 const RelationshipPatch = z.object({
+  type: RelationshipSchema.shape.type.optional(),
   label: z.string().max(200).nullable().optional(),
   direction: RelationshipSchema.shape.direction.optional(),
   attrs: RelationshipSchema.shape.attrs.optional(),
