@@ -1,4 +1,5 @@
 import type { Operation } from "../core/commands/operations";
+import { extended } from "./extended";
 import { architectureType } from "./architecture";
 import { chartIssues, chartsType } from "./charts";
 import { erType } from "./er";
@@ -27,6 +28,7 @@ export const genericDiagramType: DiagramType = {
   ],
   validators: [chartIssues],
   charts: true,
+  exports: ["mermaid","plantuml","dot","drawio","csv","table-json","vega-lite"],
   defaultLayout: { algorithm: "layered", direction: "right", spacing: 48 },
   templates: [
     {
@@ -60,5 +62,5 @@ let registered = false;
 export function registerBuiltInTypes(): void {
   if (registered) return;
   registered = true;
-  for (const type of [genericDiagramType, flowchartType, architectureType, erType, umlClassType, useCaseType, sequenceType, mindMapType, chartsType]) registerDiagramType(type);
+  for (const type of [genericDiagramType, flowchartType, architectureType, erType, umlClassType, useCaseType, sequenceType, mindMapType, chartsType, ...extended]) registerDiagramType(type);
 }

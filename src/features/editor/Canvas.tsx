@@ -8,6 +8,7 @@ import type { AxiomDocument } from "../../core/schema/document";
 import { issueCounts, validateDocument } from "../../core/validation/run";
 import { checkConnection, defaultRelationshipFor, getDiagramType, nodeTypeOf, relationshipTypeOf } from "../../diagram-types/registry";
 import { createElementOps } from "./actions";
+import {guidesFor,type Guides} from "./guides";
 import { EDGE_TYPES, MarkerDefs, type RouteData } from "./edges";
 import { useApply, useEditor, useSnapshot } from "./EditorContext";
 import { NODE_TYPES, type AnnotationData, type ElementData, type GroupData } from "./nodes";
@@ -93,6 +94,7 @@ export function buildNodes(doc: AxiomDocument, pageId: string, selected: Set<str
 export function buildEdges(doc: AxiomDocument, pageId: string, selected: Set<string>, issues: Map<string, number>, canWrite: boolean): Edge[] {
   const type = getDiagramType(doc.type);
   const hidden = hiddenLayers(doc);
+  const locked=lockedLayers(doc);
   const placementOf = new Map<string, string>();
   for (const p of Object.values(doc.placements)) {
     if (p.pageId === pageId && !hidden.has(p.layerId) && !placementOf.has(p.entityId)) placementOf.set(p.entityId, p.id);
@@ -119,8 +121,8 @@ export function buildEdges(doc: AxiomDocument, pageId: string, selected: Set<str
       id: r.id, type: "route", source, target,
       sourceHandle: rel.source.portId ? `p:${rel.source.portId}` : doc.entities[rel.source.entityId]!.ports.length ? undefined : sides(source, target)[0],
       targetHandle: rel.target.portId ? `p:${rel.target.portId}` : doc.entities[rel.target.entityId]!.ports.length ? undefined : sides(source, target)[1],
-      selected: selected.has(r.id), reconnectable: canWrite, ariaLabel: `${def?.name ?? rel.type} from ${doc.entities[rel.source.entityId]?.name} to ${doc.entities[rel.target.entityId]?.name}`,
-      data: { route: r, relationship: rel, def, issues: issues.get(rel.id) ?? 0 } satisfies RouteData,
+      selected: selected.has(r.id), reconnectable: canWrite && !locked.has(r.layerId), ariaLabel: `${def?.name ?? rel.type} from ${doc.entities[rel.source.entityId]?.name} to ${doc.entities[rel.target.entityId]?.name}`,
+      data: { editable: canWrite && !locked.has(r.layerId), route: r, relationship: rel, def, issues: issues.get(rel.id) ?? 0 } satisfies RouteData,
     });
   }
   return edges;
@@ -141,6 +143,7 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
   const edges = useMemo(() => buildEdges(doc, pageId, selectedEdges, issues, canWrite), [doc, pageId, selectedEdges, issues, canWrite]);
 
   // Live positions during a drag are local. They are committed as one command when the drag ends.
+  const [guides,setGuides]=useState<Guides>({});
   const [nodes, setNodes] = useState<Node[]>(derived);
   useEffect(() => setNodes(derived), [derived]);
   // Selection follows only the select changes xyflow emits for user input (click, box select). Reacting to
@@ -179,6 +182,7 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
   const placementOf = useCallback((nodeId: string) => session.document.placements[nodeId], [session]);
 
   const onNodeDragStop = useCallback((_: unknown, _node: Node, dragged: Node[]) => {
+    setGuides({});
     const current = session.document;
     const commands: unknown[] = [];
     const moveGroup = (groupId: string, dx: number, dy: number) => {
@@ -277,6 +281,7 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={CANVAS_NODE_TYPES} edgeTypes={EDGE_TYPES}
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeDragStop={onNodeDragStop}
+        onNodeDrag={(_,node,group)=>setGuides(group.length===1?guidesFor(node,derived,flow.getZoom()):{})}
         onConnect={onConnect} onConnectEnd={onConnectEnd} isValidConnection={isValidConnection} onReconnect={onReconnect}
         connectionMode={ConnectionMode.Loose} nodesConnectable={canWrite} nodesDraggable={canWrite} edgesReconnectable={canWrite}
         deleteKeyCode={null} selectionKeyCode="Shift" multiSelectionKeyCode={["Meta", "Control"]} selectionOnDrag={false}
@@ -292,6 +297,8 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
         {prefs.minimap && <MiniMap pannable zoomable className="ax-minimap" ariaLabel="Minimap" nodeStrokeWidth={1} maskColor="var(--ax-minimap-mask)" />}
         <Controls showInteractive={false} className="ax-controls" />
       </ReactFlow>
+      {guides.x !== undefined && <div aria-hidden className="ax-guide" style={{left:guides.x*flow.getZoom()+flow.getViewport().x,top:0,height:"100%",width:1}}/>}
+      {guides.y !== undefined && <div aria-hidden className="ax-guide" style={{top:guides.y*flow.getZoom()+flow.getViewport().y,left:0,width:"100%",height:1}}/>}
       {menu && <ContextMenu {...menu} actions={actions} onClose={() => setMenu(null)}
         onAdd={(typeId) => { const c = operations(createElementOps(session.document, typeId, pageId, menu.flow), "Add element"); if (c?.$newp) setSelection({ nodes: [c.$newp], edges: [] }); }} />}
       {quick && (

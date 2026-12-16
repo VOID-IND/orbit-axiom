@@ -31,7 +31,7 @@ export function Dialog({ title, onClose, children, actions, width = 440 }: Dialo
       return;
     }
     if (event.key !== "Tab" || !ref.current) return;
-    const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const items = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el=>el.tabIndex>=0&&el.getClientRects().length);
     if (items.length === 0) return;
     const first = items[0]!;
     const last = items[items.length - 1]!;

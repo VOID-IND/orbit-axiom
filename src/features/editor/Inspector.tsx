@@ -387,7 +387,7 @@ export function Inspector() {
   );
 }
 
-const KIND_NAMES: Record<string, string> = { bar: "Bar", line: "Line", area: "Area", pie: "Pie", scatter: "Scatter" };
+const KIND_NAMES: Record<string, string> = { bar: "Bar", line: "Line", area: "Area", pie: "Pie", scatter: "Scatter", histogram:"Histogram", waterfall:"Waterfall", step:"Step", pareto:"Pareto" };
 
 function ChartInspector({ chartId }: { chartId: string }) {
   const { doc } = useSnapshot();
@@ -431,19 +431,29 @@ function ChartInspector({ chartId }: { chartId: string }) {
             </select>
           </label>
           <fieldset className="list-field">
-            <legend>{spec.kind === "pie" ? "Value" : "Values"}</legend>
+            <legend>{["pie","histogram","waterfall","pareto"].includes(spec.kind) ? "Value" : "Values"}</legend>
             {numeric.length === 0 && <p className="muted small">The dataset has no number columns.</p>}
             {numeric.map((c) => (
               <label key={c.id} className="check">
-                <input type={spec.kind === "pie" ? "radio" : "checkbox"} name={`y-${chart.id}`} checked={yIds.has(c.id)} disabled={ro}
+                <input type={["pie","histogram","waterfall","pareto"].includes(spec.kind) ? "radio" : "checkbox"} name={`y-${chart.id}`} checked={yIds.has(c.id)} disabled={ro}
                   onChange={(e) => {
                     const current = [...yIds] as string[];
-                    const next = spec.kind === "pie" ? [c.id] : e.target.checked ? [...current, c.id] : current.filter((id) => id !== c.id);
+                    const next = ["pie","histogram","waterfall","pareto"].includes(spec.kind) ? [c.id] : e.target.checked ? [...current, c.id] : current.filter((id) => id !== c.id);
                     setSpec({ y: next }, "Change value columns");
                   }} />{c.name}
               </label>
             ))}
           </fieldset>
+          <TextField label="Filter x values" value={spec.filter??""} disabled={ro} onCommit={filter=>setSpec({filter},"Filter data")} />
+          <label className="label">Group by x<select className="input" disabled={ro} value={spec.aggregate??""} onChange={e=>setSpec({aggregate:e.target.value},"Group data")}>
+            <option value="">Individual rows</option><option value="sum">Sum</option><option value="mean">Average</option>
+          </select></label>
+          <label className="label">Order by first value<select className="input" disabled={ro} value={spec.sort??""} onChange={e=>setSpec({sort:e.target.value},"Sort data")}>
+            <option value="">Source order</option><option value="asc">Ascending</option><option value="desc">Descending</option>
+          </select></label>
+          <label className="label">Axis decimals<select className="input" disabled={ro} value={spec.precision??""} onChange={e=>setSpec({precision:e.target.value===""?null:Number(e.target.value)},"Format axis")}>
+            <option value="">Auto</option>{[0,1,2,3,4].map(n=><option key={n}>{n}</option>)}
+          </select></label>
           {(spec.kind === "bar" || spec.kind === "area") && <label className="check"><input type="checkbox" checked={spec.stacked === true} disabled={ro} onChange={(e) => setSpec({ stacked: e.target.checked }, "Stack series")} />Stack series</label>}
           {spec.kind !== "pie" && <label className="check"><input type="checkbox" checked={spec.legend !== false} disabled={ro} onChange={(e) => setSpec({ legend: e.target.checked }, "Legend")} />Show legend</label>}
           {spec.kind !== "pie" && <TextField label="X axis title" value={spec.xLabel ?? ""} disabled={ro} onCommit={(xLabel) => setSpec({ xLabel }, "Axis title")} />}

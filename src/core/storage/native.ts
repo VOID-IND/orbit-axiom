@@ -1,3 +1,4 @@
+import {checkInput} from "./input";
 import { migrateDocument } from "../migrations";
 import type { AxiomDocument } from "../schema/document";
 import { randomIdGen, type IdGen } from "../schema/ids";
@@ -34,6 +35,7 @@ export function importNative(text: string, options: ImportOptions = {}): AxiomDo
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
+    checkInput(parsed);
   } catch {
     throw new ImportError("The file is not valid JSON.");
   }

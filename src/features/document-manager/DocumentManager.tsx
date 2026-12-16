@@ -100,7 +100,10 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string) => void
 
   async function importFile(file: File) {
     try {
-      const doc = importNative(await file.text(), { workspaceId });
+      const source = importNative(await file.text(), { workspaceId });
+      // Publication is a workspace decision, never a permission inherited from a file.
+      const entities = Object.fromEntries(Object.entries(source.entities).map(([id, {published: _published, ...entity}]) => [id,entity]));
+      const doc = { ...source, entities };
       const created = await run("Import", () => store.create(doc));
       if (created) {
         notify(`Imported "${doc.title}".`, "success");

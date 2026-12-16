@@ -91,7 +91,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 
 /* ── menu and dialog ── */
 .menu { position: relative; }
-.menu-list { position: absolute; z-index: 20; top: calc(100% + 4px); min-width: 196px; padding: 4px; border: 1px solid var(--void-border); border-radius: var(--void-radius); background: var(--void-elevated); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.menu-list { max-height: min(65vh, 440px); max-width: min(300px, 90vw); overflow-y: auto; position: absolute; z-index: 20; top: calc(100% + 4px); min-width: 196px; padding: 4px; border: 1px solid var(--void-border); border-radius: var(--void-radius); background: var(--void-elevated); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
 .menu-end { right: 0; }
 .menu-start { left: 0; }
 .menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--void-text); text-align: left; }
@@ -475,3 +475,9 @@ kbd { font-family: var(--void-mono); font-size: 11px; color: var(--void-muted); 
   .statusbar .btn, .statusbar .input { min-height: 36px; }
   .quick-list li, .palette-list li { min-height: 44px; }
 }
+
+.ax-guide { position:absolute; pointer-events:none; background:var(--ax-select); z-index:900; }
+.ax-bend { position:absolute; transform:translate(-50%,-50%); width:22px; height:22px; padding:0; border-radius:50%; border:1px solid var(--void-text); color:var(--void-text); background:var(--void-panel); touch-action:none; cursor:move; pointer-events:all; z-index:1000; }
+.menu-item:focus-visible,.resizer:focus-visible,.ax-bend:focus-visible { outline:var(--ax-focus); outline-offset:-2px; }
+.react-flow__edge:focus-visible .ax-edge { stroke-width:3; stroke:var(--void-text); }
+@media(pointer:coarse){.ax-bend { width:44px; height:44px; }}

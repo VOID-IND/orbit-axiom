@@ -118,6 +118,10 @@ const CHART_ICON: Record<string, React.ReactNode> = {
   bar: <path d="M3 18V10h4v8M10 18V4h4v14M17 18V8h4v10M1 18.5h26" />,
   line: <path d="M2 16l6-6 5 4 6-9 7 5M1 18.5h26" />,
   area: <path d="M2 18V14l6-6 5 4 6-8 7 5v9Z" />,
+  waterfall: <path d="M2 18V12H8V18Z M10 12V5H16V12Z M18 5V2H24V5Z" />,
+  step: <path d="M1 17H9V11H17V4H27" />,
+  pareto: <path d="M2 18V4H8V18 M10 18V10H16V18 M18 18V14H24V18 M2 12L12 5L24 2" />,
+  histogram: <path d="M2 18V14H8V6H14V2H20V10H26V18Z M8 14V18 M14 6V18 M20 10V18" />,
   pie: <path d="M14 2a8 8 0 1 0 8 8h-8Z M16 0.5a8 8 0 0 1 7.5 7.5H16Z" />,
   scatter: <path d="M5 14h.1M9 9h.1M13 12h.1M17 5h.1M21 8h.1M1 18.5h26" strokeWidth="2.4" strokeLinecap="round" />,
 };

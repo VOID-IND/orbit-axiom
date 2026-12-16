@@ -1,13 +1,14 @@
 import type { Operation } from "../core/commands/operations";
 import type { AxiomDocument } from "../core/schema/document";
 import { DIALECT_NAMES, exportSql, parseSql, sqlOperations, type Dialect } from "./sql";
+import {graphImports,graphExports,vega,vegaImport,jsonTable} from "./exchange";
 import { datasetToCsv } from "./table";
 
 /** How much of the diagram a format keeps. Shown next to every import and export. */
 export type Fidelity = "lossless" | "structure" | "data" | "picture";
 export const FIDELITY_TEXT: Record<Fidelity, string> = {
   lossless: "Everything, including layout",
-  structure: "Structure only; layout and styling are not kept",
+  structure: "Partial structure; unsupported notation, styling and layout are omitted",
   data: "Data only",
   picture: "A picture; not editable",
 };
@@ -38,6 +39,7 @@ const sqlExporter = (dialect: Dialect): Exporter => ({
 });
 
 export const EXPORTERS: Record<string, Exporter> = {
+  ...Object.fromEntries([...graphExports,vega,jsonTable].map(x=>[x.id,x])),
   "sql-postgres": sqlExporter("postgres"),
   "sql-mysql": sqlExporter("mysql"),
   "sql-sqlite": sqlExporter("sqlite"),
@@ -48,6 +50,7 @@ export const EXPORTERS: Record<string, Exporter> = {
 };
 
 export const IMPORTERS: Record<string, Importer> = {
+  ...Object.fromEntries([...graphImports,vegaImport].map(x=>[x.id,x])),
   sql: {
     id: "sql", label: "SQL DDL", fidelity: "structure", accept: ".sql,text/plain",
     placeholder: "CREATE TABLE users (\n  id bigint PRIMARY KEY,\n  email text NOT NULL UNIQUE\n);",
@@ -64,7 +67,7 @@ export const IMPORTERS: Record<string, Importer> = {
 };
 
 /** Importers offered for each diagram type. */
-export const IMPORTS_BY_TYPE: Record<string, string[]> = { er: ["sql"] };
+export const IMPORTS_BY_TYPE: Record<string, string[]> = { er: ["sql"],generic:["mermaid","dot","plantuml","drawio","vega-lite"],sequence:["mermaid","plantuml"],"uml-class":["plantuml"],flowchart:["mermaid","dot","drawio"],bpmn:["bpmn"],charts:["vega-lite"] };
 
 export const exportersFor = (exports: string[] | undefined) => (exports ?? []).map((id) => EXPORTERS[id]).filter((e): e is Exporter => Boolean(e));
 export const importersFor = (typeId: string) => (IMPORTS_BY_TYPE[typeId] ?? []).map((id) => IMPORTERS[id]).filter((i): i is Importer => Boolean(i));

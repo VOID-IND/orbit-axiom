@@ -35,7 +35,7 @@ export function ChartSvg({ chart, dataset, w, h }: { chart: Chart; dataset?: Dat
           {s.area && <path d={s.area} className={`ax-chart-area tone-${s.tone}`} />}
           {s.line && <path d={s.line} className={`ax-chart-line tone-${s.tone}`} strokeDasharray={DASHES[s.tone]} />}
           {s.bars?.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} className={`ax-chart-bar tone-${s.tone}`}><title>{`${s.name}, ${b.category}: ${formatNumber(b.value)}`}</title></rect>)}
-          {(s.line === undefined || s.points!.length < 40) && s.points?.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={s.line === undefined ? 3.5 : 2.5} className={`ax-chart-point tone-${s.tone}`}><title>{`${s.name}, ${p.label}: ${formatNumber(p.value)}`}</title></circle>)}
+          {(s.line === undefined || (s.points?.length ?? 0) < 40) && s.points?.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={s.line === undefined ? 3.5 : 2.5} className={`ax-chart-point tone-${s.tone}`}><title>{`${s.name}, ${p.label}: ${formatNumber(p.value)}`}</title></circle>)}
         </g>
       ))}
       {m.slices.map((sl, i) => (

@@ -125,6 +125,34 @@ try {
   await until(`${edgeCount} === 3`, "the new connection");
   pass("dragging from a handle to another element creates a typed relationship");
 
+  await f3.$eval(".react-flow__edge", el => el.focus());
+  await page.keyboard.press("Enter");
+  const bend = 'button[aria-label="Move waypoint 1"]';
+  await until('!!document.querySelector(".ax-bend")', "keyboard route selection");
+  await f3.focus(".ax-bend");
+  await page.keyboard.press("Enter");
+  await until(`!!document.querySelector('${bend}')`, "adding a waypoint");
+  await f3.focus(bend);
+  const point = () => f3.$eval(bend, b => b.style.left);
+  const x = await point();
+  await page.keyboard.press("ArrowRight");
+  await until(`document.querySelector('${bend}').style.left !== '${x}'`, "moving a waypoint");
+  await until(`document.activeElement.matches('${bend}')`, "retaining keyboard focus");
+  await page.keyboard.press("Delete");
+  await until(`!document.querySelector('${bend}') && ${edgeCount} === 3`, "removing just the waypoint");
+  pass("keyboard users can select a route and add, nudge and remove bends");
+
+  const midpoint = await (await f3.$(".ax-bend")).boundingBox();
+  const mx = midpoint.x + midpoint.width / 2, my = midpoint.y + midpoint.height / 2;
+  await page.mouse.move(mx, my);
+  await page.mouse.down();
+  await page.mouse.move(mx + 15, my + 38, {steps: 8});
+  await page.mouse.up();
+  await until(`!!document.querySelector('${bend}')`, "dragging to insert a waypoint");
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  await until(`!document.querySelector('${bend}') && ${edgeCount} === 3`, "undoing the drag");
+  pass("dragging a midpoint adds a waypoint in one undo step");
+
   // 5. Auto layout is one undo step; delete and undo restore the model
   const positions = () => f3.evaluate(() => [...document.querySelectorAll(".react-flow__node")].map((n) => `${n.dataset.id}:${n.style.transform}`).sort().join("|"));
   const before = await positions();
@@ -318,7 +346,38 @@ try {
   await until(`!document.querySelector(".ds-table") && [...document.querySelectorAll(".ax-chart-bar title")].some((t) => t.textContent === "Revenue, Jan: 90")`, "the edited value on the chart");
   await page.screenshot({ path: join(SHOTS, "08-charts.png") });
   pass("charts: bar and line charts and key figures render; editing data updates every chart");
+  await menuItems("Export");
+  await (await frame()).evaluate(()=>[...document.querySelectorAll("[role=menuitem]")].find(b=>b.textContent.startsWith("PNG")).click());
+  for(const format of ["png","svg","jpg","pdf"]){
+    await (await frame()).select("[role=dialog] select",format);
+    await until(`document.querySelector("[role=dialog] img")?.naturalWidth>0 && document.querySelector("[role=dialog]").innerText.includes("KiB")`,format+" preview");
+    const disabled=await (await frame()).evaluate(()=>document.querySelector("[role=dialog] .primary").disabled);
+    if(disabled!==(format==="jpg"))throw Error("Incorrect download gating for "+format);
+  }
+  await page.keyboard.press("Escape");
+  pass("renders chart exports with bounded PNG, SVG, JPEG and PDF encoding");
   await clickButton("Back to diagrams");
+
+  for(const [type,format,xml] of [
+    ["bpmn","BPMN XML",'<definitions><process><startEvent id="a"/><task id="b" name="Pack"/><sequenceFlow sourceRef="a" targetRef="b"/></process></definitions>'],
+    ["generic","draw.io",'<mxGraphModel><root><mxCell id="a" vertex="1" value="A"/><mxCell id="b" vertex="1" value="B"/><mxCell edge="1" source="a" target="b"/></root></mxGraphModel>']
+  ]){
+    await newDiagram("Import "+type,type,"blank");
+    await until('!!document.querySelector("button[aria-label=Import]")',"import menu");
+    await menuItems("Import");
+    const f=await frame();
+    await f.evaluate(name=>[...document.querySelectorAll("[role=menuitem]")].find(b=>b.textContent.startsWith(name)).click(),format);
+    await f.type("[role=dialog] textarea","<!DOCTYPE x><script>1</script>");
+    await f.click("[role=dialog] .primary");
+    await until('!!document.querySelector("[role=dialog] [role=alert]")',"blocked active XML");
+    await f.click("[role=dialog] textarea",{clickCount:3});
+    await f.type("[role=dialog] textarea",xml);
+    await f.click("[role=dialog] .primary");
+    await until(`${nodeCount}===2 && ${edgeCount}===1`,format+" editable elements");
+    pass(format+" rejects active XML and imports linked elements");
+    await sleep(700);
+    await clickButton("Back to diagrams");
+  }
 
   // 12. Responsive layouts
   for (const [name, width, height] of [["tablet", 820, 1100], ["phone", 390, 844]]) {

@@ -46,13 +46,75 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   return out;
 }
 
+/** Transform a derived copy. The source dataset and other views stay unchanged. */
+export function chartData(spec:ChartSpec,dataset:Dataset): Dataset {
+  const x=columnIndex(dataset,spec.x);
+  const series=[...new Set(spec.y.map(y=>columnIndex(dataset,y)).filter(i=>i>=0))];
+  const filter=spec.filter?.trim().toLowerCase();
+  let rows=filter?dataset.rows.filter(row=>String(row[x]??"").toLowerCase().includes(filter)):dataset.rows.slice();
+  if(spec.aggregate){
+    const groups=new Map<unknown,Dataset["rows"]>();
+    for(const row of rows){
+      let group=groups.get(row[x]);
+      if(!group){group=[];groups.set(row[x],group);}
+      group.push(row);
+    }
+    rows=Array.from(groups.values(),group=>{
+      const row=group[0]!.slice();
+      for(const col of series){
+        const values=group.map(r=>r[col]).filter(isNum);
+        row[col]=values.length?values.reduce((n,v)=>n+v,0)/(spec.aggregate==="mean"?values.length:1):null;
+      }
+      return row;
+    });
+  }
+  const key=series[0];
+  if(spec.sort&&key!==undefined)rows.sort((a,b)=>(Number(a[key])-Number(b[key]))*(spec.sort==="asc"?1:-1));
+  return {...dataset,rows};
+}
+
 export function chartModel(spec: ChartSpec, dataset: Dataset | undefined, w: number, h: number): ChartModel {
   const base: ChartModel = { w, h, plot: { x: 0, y: 0, w, h }, xTicks: [], yTicks: [], series: [], slices: [], legend: [], xLabel: spec.xLabel, yLabel: spec.yLabel };
   if (!dataset) return { ...base, empty: "No dataset" };
+  dataset=chartData(spec,dataset);
+  const tick=(v:number)=>spec.precision===undefined?formatNumber(v):v.toFixed(spec.precision);
   const xi = columnIndex(dataset, spec.x);
   const ys = spec.y.map((ref) => columnIndex(dataset, ref)).filter((i) => i >= 0);
+  if(ys.length>16 || ys.length*dataset.rows.length>50000)return {...base,empty:"Select fewer series or filter rows"};
   if (xi < 0 || ys.length === 0) return { ...base, empty: "Choose columns to chart" };
   if (dataset.rows.length === 0) return { ...base, empty: "No rows yet" };
+  if (spec.kind === "histogram" || spec.kind === "pareto" || spec.kind === "waterfall") {
+    const entries=dataset.rows.flatMap(row=>isNum(row[ys[0]!])?[{label:String(row[xi]??""),v:Number(row[ys[0]!])}]:[]);
+    if(!entries.length) return {...base,empty:"Choose a numeric series"};
+    const values=entries.map(e=>e.v);
+    if(spec.kind==="histogram"){
+      const min=Math.min(...values), max=Math.max(...values);
+      const count=min===max?1:Math.min(32,Math.ceil(Math.sqrt(values.length)));
+      const size=(max-min)/count || 1;
+      const bins=Array<number>(count).fill(0);
+      for(const n of values) {const i=Math.min(count-1,Math.floor((n-min)/size));bins[i]=(bins[i]??0)+1;}
+      const columns:Dataset["columns"]=[{...dataset.columns[xi]!,name:"Bin"},{...dataset.columns[ys[0]!]!,name:"Frequency"}];
+      return chartModel({kind:"bar",x:"Bin",y:["Frequency"],xLabel:"Lower bound"},{...dataset,columns,rows:bins.map((v,i)=>[formatNumber(min+i*size),v])},w,h);
+    }
+    const plot={x:44,y:30,w:Math.max(10,w-56),h:Math.max(10,h-54)};
+    const pareto=spec.kind==="pareto";
+    if(pareto){
+      if(values.some(v=>v<0)||!values.some(v=>v>0)) return {...base,empty:"Pareto needs positive values"};
+      entries.sort((a,b)=>b.v-a.v);
+    }
+    let total=0;
+    const sums=entries.map(e=>(total+=e.v));
+    const ticks=niceTicks(Math.min(0,...sums),Math.max(0,...sums));
+    const sy=scale(ticks[0]!,ticks.at(-1)!,plot.y+plot.h,plot.y), band=plot.w/entries.length;
+    const bars=entries.map(({label,v},i)=>{
+      const a=sy(pareto?0:sums[i]!-v), b=sy(pareto?v:sums[i]!);
+      return {category:label,value:v,x:plot.x+band*(i+0.1),w:band*.8,y:Math.min(a,b),h:Math.abs(b-a)};
+    });
+    const line=pareto?sums.map((v,i)=>(i?"L":"M")+(plot.x+band*(i+.5))+" "+sy(v)).join(""):undefined;
+    return {...base,plot,series:[{name:"Value",tone:1,bars},...(line?[{name:"Cumulative",tone:0,line}]:[])],
+      legend:pareto?["Value","Cumulative"]:[],yTicks:ticks.map(v=>({label:tick(v),y:sy(v)})),
+      xTicks:entries.map((e,i)=>({label:e.label.slice(0,14),x:plot.x+band*(i+.5)})).filter((_,i)=>i%Math.ceil(42/band)===0)};
+  }
   const names = ys.map((i) => dataset.columns[i]!.name);
   const legend = spec.legend !== false && (ys.length > 1 || spec.kind === "pie") ? (spec.kind === "pie" ? [] : names) : [];
 
@@ -71,27 +133,27 @@ export function chartModel(spec: ChartSpec, dataset: Dataset | undefined, w: num
     const sy = scale(yt[0]!, yt[yt.length - 1]!, plot.y + plot.h, plot.y);
     return {
       ...base, plot, legend,
-      xTicks: xt.map((v) => ({ x: sx(v), label: formatNumber(v) })), yTicks: yt.map((v) => ({ y: sy(v), label: formatNumber(v) })),
+      xTicks: xt.map((v) => ({ x: sx(v), label: tick(v) })), yTicks: yt.map((v) => ({ y: sy(v), label: tick(v) })),
       series: ys.map((_, s) => ({ name: names[s]!, tone: s % TONES, points: pts.filter((p) => p.s === s).map((p) => ({ x: sx(p.x), y: sy(p.y), value: p.y, label: p.label })) })),
     };
   }
 
   const categories = rows.map((r) => String(r[xi] ?? ""));
   const values = ys.map((yi) => rows.map((r) => (isNum(r[yi]) ? (r[yi] as number) : null)));
-  const stacked = spec.stacked === true && spec.kind !== "line";
+  const stacked = spec.stacked === true && spec.kind !== "line" && spec.kind !== "step";
   const totals = rows.map((_, j) => values.reduce((acc, col) => acc + Math.max(0, col[j] ?? 0), 0));
   const negatives = rows.map((_, j) => values.reduce((acc, col) => acc + Math.min(0, col[j] ?? 0), 0));
   const all = values.flat().filter(isNum);
   if (!all.length) return { ...base, empty: "The value columns have no numbers" };
-  const lo = Math.min(0, ...(stacked ? negatives : all));
-  const hi = Math.max(0, ...(stacked ? totals : all));
+  const lo = (stacked ? negatives : all).reduce((a,b)=>Math.min(a,b),0);
+  const hi = (stacked ? totals : all).reduce((a,b)=>Math.max(a,b),0);
   const yt = niceTicks(lo, hi);
   const sy = scale(yt[0]!, yt[yt.length - 1]!, plot.y + plot.h, plot.y);
   const band = plot.w / Math.max(1, categories.length);
   const cx = (j: number) => plot.x + band * j + band / 2;
   const every = Math.max(1, Math.ceil((categories.length * 42) / plot.w));
   const xTicks = categories.map((label, j) => ({ x: cx(j), label: j % every === 0 ? label.slice(0, 14) : "" }));
-  const yTicks = yt.map((v) => ({ y: sy(v), label: formatNumber(v) }));
+  const yTicks = yt.map((v) => ({ y: sy(v), label: tick(v) }));
 
   if (spec.kind === "bar") {
     const inner = band * 0.72;
@@ -130,9 +192,9 @@ export function chartModel(spec: ChartSpec, dataset: Dataset | undefined, w: num
     });
     const segments: Array<typeof pts> = [[]];
     for (const p of pts) { if (p) segments[segments.length - 1]!.push(p); else if (segments[segments.length - 1]!.length) segments.push([]); }
-    const line = segments.filter((seg) => seg.length).map((seg) => `M${seg.map((p) => `${r(p!.x)} ${r(p!.y)}`).join("L")}`).join(" ");
+    const line = segments.filter((seg) => seg.length).map((seg) => `M${seg.map((p,i) => (spec.kind==="step" && i ? r(p!.x)+" "+r(seg[i-1]!.y)+"L" : "")+`${r(p!.x)} ${r(p!.y)}`).join("L")}`).join(" ");
     const area = spec.kind === "area"
-      ? segments.filter((seg) => seg.length > 1).map((seg) => `M${seg.map((p) => `${r(p!.x)} ${r(p!.y)}`).join("L")}L${[...seg].reverse().map((p) => `${r(p!.x)} ${r(p!.y0)}`).join("L")}Z`).join(" ")
+      ? segments.filter((seg) => seg.length > 1).map((seg) => `M${seg.map((p,i) => (spec.kind==="step" && i ? r(p!.x)+" "+r(seg[i-1]!.y)+"L" : "")+`${r(p!.x)} ${r(p!.y)}`).join("L")}L${[...seg].reverse().map((p) => `${r(p!.x)} ${r(p!.y0)}`).join("L")}Z`).join(" ")
       : undefined;
     return { name: names[s]!, tone: s % TONES, line, area, points: pts.filter((p): p is NonNullable<typeof p> => Boolean(p)).map((p) => ({ x: p.x, y: p.y, value: p.value, label: p.label })) };
   });

@@ -3,7 +3,7 @@ import type { Issue } from "../core/validation/issues";
 import type { Operation } from "../core/commands/operations";
 import type { DiagramType } from "./registry";
 
-export const CHART_KINDS = ["bar", "line", "area", "pie", "scatter"] as const;
+export const CHART_KINDS = ["bar", "line", "area", "pie", "scatter", "histogram", "waterfall", "step", "pareto"] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 
 /** What a chart shows. Columns are referenced by id, or by name in templates and imports. */
@@ -11,6 +11,10 @@ export interface ChartSpec {
   kind: ChartKind;
   x: string;
   y: string[];
+  filter?: string;
+  sort?: "asc" | "desc";
+  aggregate?: "sum" | "mean";
+  precision?: number;
   stacked?: boolean;
   legend?: boolean;
   xLabel?: string;
@@ -22,6 +26,10 @@ export function specOf(chart: Chart): ChartSpec {
   const kind = (CHART_KINDS as readonly string[]).includes(s.kind as string) ? (s.kind as ChartKind) : "bar";
   return {
     kind, x: typeof s.x === "string" ? s.x : "", y: Array.isArray(s.y) ? s.y.filter((v): v is string => typeof v === "string") : [],
+    filter: typeof s.filter==="string"?s.filter:"",
+    sort: s.sort==="asc"||s.sort==="desc"?s.sort:undefined,
+    aggregate:s.aggregate==="sum"||s.aggregate==="mean"?s.aggregate:undefined,
+    precision:typeof s.precision==="number"&&Number.isInteger(s.precision)&&s.precision>=0&&s.precision<=4?s.precision:undefined,
     stacked: s.stacked === true, legend: s.legend !== false,
     ...(typeof s.xLabel === "string" ? { xLabel: s.xLabel } : {}), ...(typeof s.yLabel === "string" ? { yLabel: s.yLabel } : {}),
   };
@@ -71,7 +79,7 @@ export function chartOps(kind: ChartKind, at: { x: number; y: number }, pageId?:
       : { op: "dataset.create", id: "$ds", value: { name: "Sample data", columns: [{ name: "Month", type: "string" }, { name: "Revenue", type: "number" }, { name: "Costs", type: "number" }],
         rows: [["Jan", 42, 30], ["Feb", 48, 31], ["Mar", 55, 35], ["Apr", 51, 36], ["May", 63, 38], ["Jun", 71, 41]] } });
   }
-  const y = kind === "scatter" ? ["Impact"] : kind === "pie" ? ["Revenue"] : ["Revenue", "Costs"];
+  const y = kind === "scatter" ? ["Impact"] : ["pie","histogram","waterfall","pareto"].includes(kind) ? ["Revenue"] : ["Revenue", "Costs"];
   ops.push({
     op: "chart.create", id: "$chart",
     value: { datasetId, title: kind === "scatter" ? "Effort and impact" : "Revenue and costs", x: Math.round(at.x - 210), y: Math.round(at.y - 140), w: 420, h: 280, ...(pageId ? { pageId } : {}),
@@ -96,7 +104,7 @@ export const chartsType: DiagramType = {
   relationshipTypes: [],
   validators: [chartIssues],
   defaultLayout: { algorithm: "grid", direction: "right", spacing: 32 },
-  exports: ["csv", "vega-lite"],
+  exports: ["csv","table-json", "vega-lite"],
   templates: [
     { id: "blank", name: "Blank page", description: "An empty page.", build: () => [] },
     {

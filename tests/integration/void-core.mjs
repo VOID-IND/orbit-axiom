@@ -2,8 +2,12 @@
 // from inside the app through host.graph, element deep links and trash. Run against examples/orbit-canvas/dev.sh.
 import puppeteer from "puppeteer-core";
 
-const WEB = "http://127.0.0.1:3316";
-const API = "http://127.0.0.1:8316/api/v1";
+function localPort(value) {
+  if (!/^[1-9][0-9]{0,4}$/.test(value) || Number(value) > 65535) throw Error("Invalid local test port");
+  return value;
+}
+const WEB = `http://127.0.0.1:${localPort(process.env.VOID_CANVAS_WEB_PORT ?? "3316")}`;
+const API = `http://127.0.0.1:${localPort(process.env.VOID_CANVAS_API_PORT ?? "8316")}/api/v1`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (m) => console.log(`PASS ${m}`);
 const browser = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
@@ -16,7 +20,8 @@ let ws;
 const api = async (path, init = {}) => {
   const token = await page.evaluate(() => sessionStorage.getItem("void_access_token") || localStorage.getItem("void_access_token"));
   const r = await fetch(API + path, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
-  return r.json();
+  const body = await r.json();
+  return { ...body, status: r.status };
 };
 const lattice = async () => (await api(`/lattice/${ws}`)).data;
 async function appFrame(predicate, what, timeout = 90000) {
@@ -59,11 +64,11 @@ if (fresh) {
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Install" && !b.disabled).click());
   await page.waitForFunction(() => document.body.innerText.includes("Approve and install"), { timeout: 30000 });
   const consent = await page.evaluate(() => document.body.innerText);
-  for (const scope of ["storage:write", "lattice:inspect", "lattice:write"]) if (!consent.includes(scope)) throw new Error(`Consent screen does not list ${scope}.`);
+  for (const scope of ["storage:write", "lattice:inspect", "lattice:write", "tools:discover", "tools:invoke", "actions:invoke"]) if (!consent.includes(scope)) throw new Error(`Consent screen does not list ${scope}.`);
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Approve and install").click());
   await sleep(3000);
 }
-ok(fresh ? "installed from Market after reviewing storage and Lattice scopes" : "already installed from an earlier run");
+ok(fresh ? "installed from Market after reviewing storage, Lattice and action scopes" : "already installed from an earlier run");
 
 ws = (await api("/workspaces")).data[0].id;
 const modules = (await api(`/extension-host/workspaces/${ws}/modules`)).data.items.filter((m) => m.app_id === "orbit.axiom");
@@ -84,10 +89,35 @@ await f.click("button[form=new-diagram]");
 f = await appFrame(() => document.querySelectorAll(".react-flow__node").length === 3 && document.querySelector(".save-state")?.textContent === "Saved", "the editor");
 ok("created a diagram from a template; it opens in the editor, saved through Core storage");
 
+// Exercise the same pinned action runtime that backs MCP while the app is closed.
+await page.goto(`${WEB}/dashboard/market/orbit.axiom`, { waitUntil: "domcontentloaded" });
+const toolsPath = `/extension-host/workspaces/${ws}/tools`;
+const tools = (await api(toolsPath)).data.items.filter(t => t.installation_id === mod.installation_id);
+if (tools.length !== 4) throw Error("Expected four consented AXIOM tools");
+const {installation_revision, artifact_digest} = tools[0];
+const invoke = (tool, command, extra = {}) => api(`${toolsPath}/${mod.installation_id}/${tool}/invoke`, {
+  method: "POST", body: JSON.stringify({installation_revision,artifact_digest,command,...extra})
+});
+const query = {op:"query",collection:"documents",where:{state:"active"},limit:5};
+const found = await invoke("workspace-documents",query);
+const index = found.data?.result?.items.find(item=>item.data.title==="Core integration map");
+if (!index) throw Error("Missing action result " + found.status + " " + found.detail);
+const [id,key] = index.data.chunks[0].split("|");
+const chunk = await invoke("workspace-chunks",{op:"get",collection:"chunks",id});
+if (chunk.data?.result?.data.key !== key) throw Error("Did not retrieve the referenced chunk");
+ok("headless discovery, document query and chunk read through Core tools");
+if ((await invoke("workspace-chunks",{...query,collection:"chunks"})).status !== 403) throw Error("Expected chunk query denial");
+if ((await invoke("workspace-documents",query,{installation_revision:installation_revision+1})).status !== 409) throw Error("Expected stale installation denial");
+ok("Core refuses undeclared operations and stale installation pins");
+await page.goto(appUrl, {waitUntil:"domcontentloaded"});
+f = await appFrame(has("Core integration map"),"the saved diagram");
+if (!await f.$(".react-flow__node")) await clickIn(f,"Open Core integration map");
+f = await appFrame(()=>document.querySelectorAll(".react-flow__node").length===3,"reopened diagram");
+
 // Publish one element from the inspector. It becomes an orbit.axiom.element child node in Lattice.
 const nodeIdByLabel = (frame, label) => frame.evaluate((l) => [...document.querySelectorAll(".react-flow__node")].find((n) => n.querySelector(".ax-label")?.textContent === l)?.dataset.id, label);
-const process = await nodeIdByLabel(f, "Process");
-await f.click(`.react-flow__node[data-id="${process}"]`);
+const processNode = await nodeIdByLabel(f, "Process");
+await f.click(`.react-flow__node[data-id="${processNode}"]`);
 await appFrame(() => !!document.querySelector(".inspector input[aria-label=Name]"), "the element inspector");
 await f.evaluate(() => { const d = [...document.querySelectorAll("details.insp-section")].find((x) => x.querySelector("summary")?.textContent === "Lattice"); d.open = true; });
 await f.evaluate(() => [...document.querySelectorAll(".inspector label.check")].find((l) => l.textContent.includes("Show in Lattice")).querySelector("input").click());

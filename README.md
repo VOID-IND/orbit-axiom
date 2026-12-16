@@ -4,11 +4,12 @@
 [VOID](https://void-eua6-ten.vercel.app). It is maintained in its own repository and distributed through VOID Market.
 
 Every diagram is a structured document. Each element and relationship has a stable id, a type and attributes, so
-people and agents can edit, search and serialize it the same way. ORBIT Canvas stays VOID's free-form whiteboard.
+people can edit it and authorized agents can inspect it. ORBIT Canvas stays VOID's free-form whiteboard.
 
-**Status:** milestone 4, VOID integration. The document model, storage, document manager, visual editor, eight diagram
-types (flowchart, architecture, ER with SQL, UML class, use case, sequence, mind map, charts) and Lattice integration
-(published elements, links to tasks, events, competitions and records, element deep links) are complete and tested. See [COMPATIBILITY](docs/COMPATIBILITY.md) for what works today.
+**0.4.0 local candidate** adds four read-only agent tools, 17 starter diagram families, chart transformations,
+editable interchange formats and page exports. See [compatibility](docs/COMPATIBILITY.md) for fidelity and
+[release checks](docs/RELEASE.md) for the agent protocol, limits and manual tests. Agent writes and live
+collaboration still require host capabilities.
 
 ## Requirements
 
@@ -21,7 +22,8 @@ types (flowchart, architecture, ER with SQL, UML class, use case, sequence, mind
 ```sh
 npm install
 npm run dev          # local preview at http://localhost:3000
-npm test             # 173 unit and storage tests
+npm test             # unit and storage tests
+npm run benchmark    # synthetic large diagrams
 npm run test:e2e     # Chrome against `void dev` (set CHROME_PATH if Chrome is elsewhere)
 npm run typecheck
 npm run check        # void validate and void build --check
@@ -36,7 +38,7 @@ VOID_APP_RUNTIME_DEMO=1 VOID_APP_DIR=/path/to/orbit-axiom bash examples/orbit-ca
 node tests/integration/void-core.mjs
 ```
 
-The integration test installs AXIOM from Market, creates a diagram, publishes an element, links it to a task and an
+The integration test installs AXIOM from Market, creates a diagram, checks headless reads and denials, publishes an element, links it to a task and an
 app record from inside AXIOM, checks that Core refuses a stale link change, opens the element from its Lattice link,
 and checks trash and permanent delete.
 
@@ -52,7 +54,7 @@ src/features/      document manager and editor (canvas, library, inspector, pane
 src/state/         editor session: undo, autosave, history notes, recovery
 src/layout/        ELK, grid and circular layouts
 src/renderers/     shape, marker and chart geometry
-src/formats/       SQL DDL, CSV and JSON tables, and the import and export registry
+src/formats/       diagram interchange, tables, SQL, image and PDF output
 src/components/    accessible primitives: dialog, menu, icons, thumbnail
 tests/             core, storage, e2e (void dev) and integration (VOID Core)
 docs/              contract status, compatibility, architecture

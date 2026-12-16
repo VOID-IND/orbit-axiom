@@ -1,3 +1,4 @@
+import {checkInput} from "../core/storage/input";
 import type { Dataset } from "../core/schema/document";
 import { LIMITS } from "../core/schema/limits";
 
@@ -19,7 +20,7 @@ export function parseCsv(text: string): string[][] {
   if (text.length > MAX_TEXT) throw new TableImportError("The file is larger than 4 MB.");
   const src = text.replace(/^\uFEFF/, "");
   const first = src.split(/\r?\n/, 1)[0] ?? "";
-  const delimiter = [",", ";", "\t"].map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0]![0];
+  const delimiter = [",", ";", "\t"].map((d) => [d, first.slice(0,65536).split(d).length] as const).sort((a, b) => b[1] - a[1])[0]![0];
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -33,7 +34,7 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
     if (ch === '"' && cell === "") quoted = true;
-    else if (ch === delimiter) { row.push(cell); cell = ""; }
+    else if (ch === delimiter) { if(row.length>=256) throw new TableImportError("Too many fields in a row."); row.push(cell); cell = ""; }
     else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && src[i + 1] === "\n") i += 1;
       row.push(cell); cell = "";
@@ -54,7 +55,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\
 function inferType(values: string[]): ParsedTable["columns"][number]["type"] {
   const present = values.map((v) => v.trim()).filter((v) => v !== "");
   if (!present.length) return "string";
-  if (present.every((v) => NUMBER.test(v) && /\d/.test(v))) return "number";
+  if (present.every((v) => NUMBER.test(v) && Number.isFinite(Number(v.replace(/,/g,""))) && /\d/.test(v))) return "number";
   if (present.every((v) => /^(true|false|yes|no)$/i.test(v))) return "boolean";
   if (present.every((v) => DATE.test(v))) return "date";
   return "string";
@@ -72,8 +73,8 @@ function convert(v: string, type: ParsedTable["columns"][number]["type"]): strin
 export function tableFromCells(cells: string[][], hasHeader = true): ParsedTable {
   if (cells.length === 0) throw new TableImportError("The text has no rows.");
   const notes: string[] = [];
-  const width = Math.min(LIMITS.maxColumns, Math.max(...cells.map((r) => r.length)));
-  if (Math.max(...cells.map((r) => r.length)) > LIMITS.maxColumns) notes.push(`Only the first ${LIMITS.maxColumns} columns were kept.`);
+  const width = Math.min(LIMITS.maxColumns, cells.reduce((max,row)=>Math.max(max,row.length),0));
+  if (cells.reduce((max,row)=>Math.max(max,row.length),0) > LIMITS.maxColumns) notes.push(`Only the first ${LIMITS.maxColumns} columns were kept.`);
   const header = hasHeader ? cells[0]! : [];
   let body = hasHeader ? cells.slice(1) : cells;
   if (body.length > LIMITS.maxRowsPerDataset) { notes.push(`Only the first ${LIMITS.maxRowsPerDataset} rows were kept.`); body = body.slice(0, LIMITS.maxRowsPerDataset); }
@@ -92,11 +93,14 @@ export function tableFromCells(cells: string[][], hasHeader = true): ParsedTable
 export function parseJsonTable(text: string): ParsedTable {
   if (text.length > MAX_TEXT) throw new TableImportError("The file is larger than 4 MB.");
   let value: unknown;
-  try { value = JSON.parse(text); } catch { throw new TableImportError("The text is not valid JSON."); }
+  try { value = JSON.parse(text); checkInput(value); } catch { throw new TableImportError("The text is not valid JSON."); }
+  const rows = Array.isArray(value) ? value : (value as {rows?:unknown} | null)?.rows;
+  if(Array.isArray(rows)&&rows.length>LIMITS.maxRowsPerDataset+1) throw new TableImportError("Too many JSON rows.");
   const str = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
   if (Array.isArray(value) && value.every((r) => r && typeof r === "object" && !Array.isArray(r))) {
     const keys = [...new Set(value.flatMap((r) => Object.keys(r as object)))];
-    return tableFromCells([keys, ...value.map((r) => keys.map((k) => str((r as Record<string, unknown>)[k])))]);
+    if(keys.length>LIMITS.maxColumns) throw new TableImportError("Too many JSON columns.");
+    return tableFromCells([keys, ...value.map((r) => keys.map((k) => Object.hasOwn(r,k)?str((r as Record<string, unknown>)[k]):""))]);
   }
   if (Array.isArray(value) && value.every(Array.isArray)) return tableFromCells(value.map((r) => (r as unknown[]).map(str)));
   if (value && typeof value === "object" && Array.isArray((value as { rows?: unknown }).rows)) {
@@ -118,7 +122,7 @@ export function datasetToCsv(ds: Dataset): string {
   const field = (v: unknown) => {
     let s = v === null || v === undefined ? "" : String(v);
     // Spreadsheet formula injection: prefix cells that a spreadsheet would evaluate.
-    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    if (typeof v === "string" && /^\s*[=+\-@\t\r\n]/.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [ds.columns.map((c) => field(c.name)).join(","), ...ds.rows.map((r) => r.map(field).join(","))].join("\r\n") + "\r\n";

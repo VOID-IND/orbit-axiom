@@ -28,10 +28,11 @@ function add(doc: AxiomDocument, ops: unknown[]) {
 const codes = (doc: AxiomDocument) => validateDocument(doc).map((i) => i.code);
 
 describe("built-in diagram types", () => {
-  it("registers the eight M3 types plus generic", () => {
-    expect(listDiagramTypes().map((t) => t.id)).toEqual(["generic", "flowchart", "architecture", "er", "uml-class", "use-case", "sequence", "mind-map", "charts"]);
+  it("retains original types and registers extended families", () => {
+    expect(listDiagramTypes().map((t) => t.id).slice(0,9)).toEqual(["generic", "flowchart", "architecture", "er", "uml-class", "use-case", "sequence", "mind-map", "charts"]);
   });
 
+  it("includes extended families",()=>expect(listDiagramTypes()).toHaveLength(26));
   for (const type of listDiagramTypes()) {
     for (const template of type.templates) {
       it(`${type.id}/${template.id} builds through the engine with no errors or warnings`, () => {

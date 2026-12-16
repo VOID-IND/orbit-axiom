@@ -1,6 +1,6 @@
 # AXIOM feature and format compatibility
 
-AXIOM version 0.3.0, milestone 4 (VOID integration). Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
+AXIOM version 0.4.0 local candidate. Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
 planned or blocked and is not shown as working in the app.
 
 Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
@@ -22,7 +22,7 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Create from a template, import native files, rename, duplicate, folders, tags, favorites, archive, trash, restore, permanent delete | Works |
 | Storage clean-up of orphaned chunks | Works |
 | Thumbnails stored as numbers, drawn as SVG | Works |
-| Owner filter | Planned [M7] (needs the `user:read` scope) |
+| Owner filter | Deferred (needs the `user:read` scope) |
 | Revision history browser and restore (last 30 saves; restore is itself undoable) | Works |
 | Recovery of unsaved edits after a crash or closed tab (host `recovery` slot, 24 hours, documents up to 120 KiB) | Works |
 
@@ -43,8 +43,8 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Auto layout: layered, tree, radial, circular, force, grid; whole page or selection | Works |
 | Command palette, jump to element, shortcuts dialog, right-click menus | Works |
 | Resizable side panels; panel and minimap preferences saved per user | Works |
-| Alignment guides while dragging | Planned [M7] |
-| Adding waypoints by dragging a connection | Planned [M7] (stored waypoints render and can be cleared) |
+| Alignment guides while dragging | Nearest visible edge or center, four screen pixels, geometry tested |
+| Adding waypoints by dragging a connection | Works with midpoint drag or Enter, arrow keys and Delete |
 
 ## Diagram types
 
@@ -59,13 +59,15 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Sequence: participants, actors, boundaries, controllers, stores; synchronous, asynchronous, reply and create messages; activation bars; alt, opt, loop, par, critical and break fragments; reorder with Alt and arrow keys | Works (dedicated view; zoom buttons do not apply to it) |
 | Mind map: central topic, topics and ideas as a tree, cross-links, Tab to add a child | Works |
 | Charts and data: bar, line, area, pie and scatter charts, grouped or stacked, key figures | Works |
-| BPMN, C4, remaining UML, planning, knowledge and advanced charts | Planned [M6] |
+| BPMN, C4, roadmap, dependency map, knowledge graph, org chart and 11 UML families | Editable starter graphs with typed nodes, links and templates. No execution, calendar scheduling, waveform editor or full standards conformance |
+| Histogram, Pareto, step and waterfall | Geometry tested. Filtering, sorting, sum and mean derive views from editable data |
+| Licensed provider packs, XLSX | Unsupported. Use generic symbols and CSV or JSON |
 
 ## VOID integration
 
 | Feature | Status |
 | --- | --- |
-| Install, consent and quota through Market | Works (tested in Core 0037) |
+| Install, consent and quota through Market | Works (0.4.0 installed in disposable Core with tool consent) |
 | Documents as `orbit.axiom.diagram` visual nodes in Lattice | Works |
 | Project-tab diagrams hosted in their project | Works (Core partition) |
 | Link diagrams to projects and research from Lattice | Works (tested link, relink, unlink) |
@@ -76,7 +78,7 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Lattice element links open the diagram with that element selected | Works (tested in Core) |
 | Trash and archive keep published elements and their links; permanent delete removes them | Works (tested in Core) |
 | Custom relationship predicates in Lattice | Blocked (G6) |
-| MCP read access | Planned [M5] (`action.v1` get and query) |
+| MCP read access | Four tools discovered through Core. Workspace query, chunk get, denied chunk query and stale revision tested with the app closed. External MCP client and project invocation pending |
 | MCP editing through AXIOM's rules | Blocked (G1) |
 
 ## Formats
@@ -85,9 +87,11 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | --- | --- | --- |
 | AXIOM native JSON (`axiom.document` v1) | Works, lossless | Works, lossless (host download) |
 | SQL DDL (PostgreSQL, MySQL, SQLite) for ER diagrams | Works: CREATE TABLE and ALTER TABLE … FOREIGN KEY; skipped statements are listed | Works: structure only, parents first, cyclic keys as ALTER TABLE |
-| CSV and JSON tables for datasets | Works, in the dataset editor (types inferred) | Works: CSV of the first dataset, formulas neutralised |
-| Mermaid, PlantUML, DOT, draw.io, BPMN XML, Vega-Lite | Planned [M6], with fidelity labels | Planned [M6] |
-| SVG, PNG, JPEG, PDF | Not applicable | Planned [M6] |
+| CSV and JSON tables for datasets | Works, in the dataset editor (types inferred) | Works: JSON or CSV of the first dataset, formulas neutralised |
+| Mermaid, PlantUML, DOT | Partial editable named nodes and directed arrows. Simple sequence messages for Mermaid and PlantUML | Structure and simplified labels |
+| draw.io and BPMN XML | Partial editable single uncompressed page or process | Graph structure or sequence flows only. Positions and styles can change |
+| Vega-Lite | Inline x/y values and simple bar, line, area or point marks | First supported chart at index zero, first series, original rows |
+| SVG, PNG, JPEG, PDF | Unsupported | Simplified visible page. Chrome previews tested. Host saves PNG, SVG source (.svg.txt) and single raster PDF subject to approval. JPEG preview only |
 
 ## Platforms
 

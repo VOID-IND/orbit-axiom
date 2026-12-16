@@ -15,6 +15,8 @@ import { READ_ONLY_HINT, useAxiom } from "../document-manager/context";
 import { clipRef, copySelection, createElementOps, deleteSelection, EMPTY_SELECTION, freeSpot, groupSelection, pasteOperations, zOrder, type ClipboardData, type Selection } from "./actions";
 import { Canvas } from "./Canvas";
 import { SequenceView } from "./SequenceView";
+import { PictureDialog } from "./PictureDialog";
+import { pageSvg } from "../../formats/picture";
 import { ImportDialog } from "./ImportDialog";
 import { exportersFor, FIDELITY_TEXT, importersFor, type Importer } from "../../formats";
 import { CommandPalette, SHORTCUTS, type PaletteAction } from "./CommandPalette";
@@ -121,7 +123,8 @@ const LAYOUTS: Array<[LayoutAlgorithm, string]> = [["layered", "Layered"], ["tre
 type LeftTab = "library" | "pages" | "problems" | "history";
 
 function fileName(title: string, ext: string) {
-  return `${title.replace(/[^A-Za-z0-9 _-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "diagram"}.${ext}`;
+  const base=title.replace(/[^A-Za-z0-9 _-]+/g,"").trim().replace(/\s+/g,"-").slice(0,60);
+  return "axiom-"+(base||"diagram")+"."+ext;
 }
 
 function isTyping(target: EventTarget | null) {
@@ -344,14 +347,20 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
   }, [session, selection, apply]);
 
   const exportText_ = useCallback(async (text: string, ext: string) => {
-    const name = fileName(session.document.title, ext);
+    const name = fileName(session.document.title,ext.endsWith("json")?"json":"txt");
     try {
       if (await download(name, new TextEncoder().encode(text).buffer as ArrayBuffer)) notify(`Exported ${name}.`, "success");
+      else setExportText(text);
     } catch {
       setExportText(text); // Hosts without downloads: show the text so it can be copied.
     }
   }, [session, download, notify]);
   const exportJson = useCallback(() => exportText_(exportNative(session.document), "axiom.json"), [exportText_, session]);
+  const [picture,setPicture]=useState<ReturnType<typeof pageSvg>>();
+  const preview=useCallback(()=>{
+    try{setPicture(pageSvg(session.document,pageId));}
+    catch(e){notify(e instanceof Error?e.message:"Export failed.","error");}
+  },[session,pageId,notify]);
   const exporters = useMemo(() => exportersFor(type?.exports), [type]);
   const importers = useMemo(() => importersFor(doc.type), [doc.type]);
   const [importing, setImporting] = useState<Importer | null>(null);
@@ -426,11 +435,12 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
     { id: "grid", label: doc.view.grid.enabled ? "Hide grid" : "Show grid", disabled: !canWrite, run: () => apply([{ op: "document.update", patch: { view: { grid: { ...doc.view.grid, enabled: !doc.view.grid.enabled } } } }], "Grid") },
     { id: "minimap", label: prefs.minimap ? "Hide minimap" : "Show minimap", run: () => setPrefs({ minimap: !prefs.minimap }) },
     { id: "focus", label: focusMode ? "Show panels" : "Focus mode (hide panels)", run: () => setPrefs(focusMode ? { left: true, right: true } : { left: false, right: false }) },
+    { id:"export-page",label:"Export PNG, SVG, PDF or JPEG preview",run:preview },
     { id: "export-json", label: "Export AXIOM JSON", run: () => void exportJson() },
     ...exporters.map((x) => ({ id: `export-${x.id}`, label: `Export ${x.label}`, run: () => { const text = x.run(session.document); if (text !== null) void exportText_(text, x.ext); else notify(`Nothing to export as ${x.label}.`, "info"); } })),
     ...importers.map((i) => ({ id: `import-${i.id}`, label: `Import ${i.label}`, disabled: !canWrite, run: () => setImporting(i) })),
     { id: "shortcuts", label: "Keyboard shortcuts", shortcut: "?", run: () => setShortcuts(true) },
-  ], [exporters, importers, exportText_, addChild, type, copy, paste, snap, canWrite, session, runLayout, flow, selectAll, duplicate, group, ungroup, remove, operations, doc, pages, pageId, setPageId, showLeft, apply, prefs, setPrefs, focusMode, exportJson, selected, selection, hasGroup]);
+  ], [preview, exporters, importers, exportText_, addChild, type, copy, paste, snap, canWrite, session, runLayout, flow, selectAll, duplicate, group, ungroup, remove, operations, doc, pages, pageId, setPageId, showLeft, apply, prefs, setPrefs, focusMode, exportJson, selected, selection, hasGroup]);
 
   // ── keyboard ──
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
@@ -440,8 +450,11 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
     const k = e.key.toLowerCase();
     if (mod && k === "k") { e.preventDefault(); setPalette(true); return; }
     if (mod && k === "s") { e.preventDefault(); void session.save(); return; }
-    if (isTyping(e.target) || editingId) return;
+    if (e.defaultPrevented || isTyping(e.target) || editingId) return;
+    if ((e.target as HTMLElement)?.closest?.("button, a, [role=menu], [role=separator]") && !mod) return;
     const target = e.target as HTMLElement | null;
+    const focusedEdge=target?.closest?.(".react-flow__edge")?.getAttribute("data-id");
+    if(focusedEdge && (k==="enter"||k===" ")){e.preventDefault();setSelectionState({nodes:[],edges:[focusedEdge]});return;}
     const focusedNode = target?.closest?.(".react-flow__node")?.getAttribute("data-id");
     const step = (doc.view.grid.snap ? doc.view.grid.size : 1) * (e.shiftKey ? 4 : 1);
     const run = (fn: () => void) => { e.preventDefault(); fn(); };
@@ -455,7 +468,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
     if (mod && k === "g") return run(e.shiftKey ? ungroup : group);
     if (mod) return;
     if (k === "delete" || k === "backspace") return run(remove);
-    if (k === "tab" && !e.shiftKey && canWrite && type?.quickChild && selection.nodes.length === 1 && doc.placements[selection.nodes[0]!]) return run(() => { addChild(); });
+    if (k === "tab" && (target===document.body || !!focusedNode) && !e.shiftKey && canWrite && type?.quickChild && selection.nodes.length === 1 && doc.placements[selection.nodes[0]!]) return run(() => { addChild(); });
     if (k === "escape") return run(() => setSelectionState(EMPTY_SELECTION));
     if (k === "?") return run(() => setShortcuts(true));
     if (e.shiftKey && (e.code === "Digit1" || k === "!")) return run(() => void flow.fitView({ padding: 0.2, duration: 200 }));
@@ -534,6 +547,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
             <Menu label="Export" align="end" trigger={<><Icon name="export" size={14} /><span className="hide-narrow">Export</span></>}
               items={[
                 { label: "AXIOM JSON (everything)", onSelect: () => void exportJson() },
+                { label:"PNG, SVG, PDF or JPEG preview…",onSelect:preview },
                 ...exporters.map((x, i) => ({
                   label: `${x.label} (${FIDELITY_TEXT[x.fidelity].split(";")[0]!.toLowerCase()})`, separatorBefore: i === 0,
                   onSelect: () => { const text = x.run(session.document); if (text === null) notify(`This diagram has nothing to export as ${x.label}.`, "info"); else void exportText_(text, x.ext); },
@@ -591,6 +605,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
           </dl>
         </Dialog>
       )}
+      {picture && <PictureDialog page={picture} name={fileName(doc.title,"png").slice(0,-4)} onClose={()=>setPicture(undefined)} />}
       {importing && <ImportDialog importer={importing} onClose={() => setImporting(null)} onImport={(text) => runImport(importing, text)} />}
       {exportText !== null && (
         <Dialog title="Exported text" width={640} onClose={() => setExportText(null)} actions={<button type="button" className="btn" onClick={() => setExportText(null)}>Close</button>}>

@@ -105,7 +105,7 @@ editable, searchable and serializable.
 2. Adapters SHALL cover Mermaid, PlantUML, DOT, draw.io, CSV, JSON, SQL DDL, BPMN and Vega-Lite, each labelled fully
    editable, partial, render-only or unsupported. [M6, Ready]
 3. Imported XML and SVG SHALL be sanitized and never execute scripts. [M6, Ready]
-4. SVG, PNG, JPEG and PDF output SHALL be generated in the app. Saving files. [M6, Blocked: G3]
+4. SVG, PNG, JPEG and PDF output SHALL be generated in the app. Host saves support PNG, PDF and SVG source. JPEG is preview only. [M6, Partial: G3]
 
 ## R12 Validation and assistance
 

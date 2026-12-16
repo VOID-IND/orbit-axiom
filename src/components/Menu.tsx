@@ -84,7 +84,7 @@ export function Menu({ label, items, trigger, align = "end" }: MenuProps) {
               <button
                 type="button" role="menuitem" data-index={index} tabIndex={index === active ? 0 : -1} disabled={item.disabled}
                 className={`menu-item${item.danger ? " danger" : ""}`}
-                onClick={() => { setOpen(false); item.onSelect(); }}
+                onClick={() => { setOpen(false); button.current?.focus(); item.onSelect(); }}
               >
                 {item.icon && <Icon name={item.icon} size={14} />}
                 <span>{item.label}</span>

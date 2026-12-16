@@ -26,10 +26,10 @@ Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contra
 
 - [x] 2.1 Renderer spike: `@xyflow/react` 12 and ELK 0.9 against bundle and performance budgets. ADR `docs/decisions/0001-renderer-and-layout.md`.
 - [x] 2.2 Canvas: zoom, pan, fit, grid, snap, selection, marquee (Shift+drag), keyboard, context menus.
-- [ ] 2.2a Alignment guides while dragging. Not done; snap to grid only.
+- [x] 2.2a Alignment guides while dragging. Guides are visual. Grid snapping remains separate.
 - [x] 2.3 Element library (search, recent, drag or click), outline, pages and layers, contextual inspector, resizable panels.
 - [x] 2.4 Nodes, ports, connectors, reconnect, quick-create menu on an unfinished connection, validation badges.
-- [ ] 2.4a Waypoint editing on the canvas. Stored waypoints render and can be cleared; adding them by drag is not done.
+- [x] 2.4a Waypoint editing on the canvas. Pointer and keyboard, undoable.
 - [x] 2.5 Groups, nesting, locking, z-order, clipboard (in app), duplicate.
 - [x] 2.6 Undo and redo (200 steps), autosave, save status, revision log and restore, conflict banner with reload or save as copy.
 - [x] 2.7 Layout engine (layered, tree, radial, circular, force, grid; components separated; locked items stay put).
@@ -54,21 +54,22 @@ Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contra
 ## Milestone 5: MCP tools
 
 - [x] 5.1 Operation schemas and batch engine (done in 1.7).
-- [ ] 5.2 Read-only `action.v1` tools (`get`, `query`) for agent discovery and reading.
+- [x] 5.2 Read-only `action.v1` tools (`get`, `query`) for agent discovery and reading. Headless reads tested through Core. External MCP client verification pending.
 - [~] 5.3 Agent editing through AXIOM's command engine (G1: raw storage writers would bypass validation).
 
 ## Milestone 6: Extended families, import and export
 
-- [ ] 6.1 Remaining diagram families and advanced charts.
-- [ ] 6.2 Mermaid, PlantUML, DOT, draw.io, CSV, JSON, SQL DDL, BPMN, Vega-Lite adapters with fidelity labels.
-- [ ] 6.3 SVG, PNG, JPEG and PDF generation.
+- [x] 6.1 Starter palettes and templates for 17 families and four additional chart types. See the compatibility matrix for fidelity.
+- [x] 6.2 Mermaid, PlantUML, DOT, draw.io, CSV, JSON, SQL DDL, BPMN, Vega-Lite adapters with fidelity labels.
+- [x] 6.3 SVG, PNG, JPEG and PDF generation.
 - [x] 6.4a Native JSON export through `host.download`.
-- [ ] 6.4 Image and PDF downloads.
+- [x] 6.4 Host download path for PNG, SVG source and PDF.
+- [~] 6.4b JPEG download needs a host file type change. Preview works.
 
 ## Milestone 7: Hardening
 
-- [ ] 7.1 Accessibility audit and fixes.
-- [ ] 7.2 Performance benchmarks at 500, 2000 and 10000 nodes.
-- [ ] 7.3 Security review and fuzzing of importers.
-- [ ] 7.4 Documentation set, compatibility matrix, marketplace checklist.
+- [x] 7.1 Keyboard, focus, touch and responsive layout checks. Manual screen reader review pending.
+- [x] 7.2 Performance benchmarks at 500, 2000 and 10000 nodes.
+- [x] 7.3 Security review and fuzzing of importers.
+- [x] 7.4 Documentation set, compatibility matrix, marketplace checklist.
 - [~] 7.5 Presence, cursors, comments (G10, G17).

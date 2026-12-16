@@ -113,18 +113,15 @@ recorded in an ADR after a bundle-size and performance spike against the 5 MiB l
 
 ## 8. VOID integration
 
-- **Manifest:** two modules, `axiom` (`workspace.page`) and `axiom-project` (`project.tab`), each with one `visual`
-  element mapping on `documents`. Scopes: `projects:read`, `storage:read`, `storage:write`, `lattice:read`.
-- **Lattice:** documents appear as `orbit.axiom.diagram`. Project-tab documents are hosted in their project.
-- **Not claimed:** entity-level publication, in-app link editing, deep links from Lattice. See G4 to G6 and G12.
+The workspace page and project tab map documents to orbit.axiom.diagram. Explicitly published entities
+are separate child records. Lattice inspection, linking and deep links go through the host. Importing a file
+creates a new identity and strips publication choices before storage. See void.manifest.json for exact consent.
 
 ## 9. Agent interface
 
-All operations are defined once in `core/commands` with Zod input schemas, then exposed by `integrations/mcp`:
-`axiom.apply_operations` (batch, dry run), `axiom.get_document`, `axiom.list_documents`, `axiom.validate`,
-`axiom.get_schema`, plus document and revision tools. A thin tool per common action wraps the same batch. Nothing
-is registered with MCP until Core supports app tools (G1). The M1 deliverable is the typed operation schema, the
-batch engine and its tests.
+Core dispatches module-specific action.v1 tools without opening a frame. Document indexes allow get and query.
+Immutable chunks allow get only. See [the agent protocol](../../../docs/RELEASE.md). The editor owns validation,
+layout, idempotent editing and undo. A future isolated planner must enforce those invariants before agent editing.
 
 ## 10. Security
 

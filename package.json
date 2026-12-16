@@ -1,6 +1,6 @@
 {
   "name": "orbit-axiom",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "AXIOM: structured diagrams, system models and charts for VOID.",
@@ -11,6 +11,7 @@
     "pack": "void pack",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "benchmark": "vite-node tests/benchmark.ts",
     "test:e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
