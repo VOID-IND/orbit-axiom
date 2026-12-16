@@ -70,7 +70,7 @@ export function CommandPalette({ actions, onClose }: { actions: PaletteAction[];
 export const SHORTCUTS: Array<[string, string]> = [
   ["Undo", "⌘Z"], ["Redo", "⇧⌘Z"], ["Save now", "⌘S"], ["Command palette", "⌘K"],
   ["Copy, cut, paste", "⌘C ⌘X ⌘V"], ["Duplicate", "⌘D"], ["Select all on page", "⌘A"], ["Delete", "Delete or Backspace"],
-  ["Group, ungroup", "⌘G ⇧⌘G"], ["Move selection", "Arrow keys (Shift for larger steps)"], ["Rename element", "Enter or double-click"],
+  ["Group, ungroup", "⌘G ⇧⌘G"], ["Move selection", "Arrow keys (Shift for larger steps)"], ["Rename element", "Enter or double-click"], ["Add a child (mind maps, flowcharts)", "Tab"], ["Reorder a message or participant (sequence)", "Alt + arrow keys"],
   ["Auto layout", "⇧L"], ["Fit to screen", "⇧1"], ["Zoom in, out", "+ −"], ["Clear selection", "Esc"], ["Multi-select", "⌘ or Ctrl + click, Shift + drag"],
   ["Pan", "Scroll, or drag the empty canvas"], ["Context menu", "Right-click an element, connection or the canvas"], ["This list", "?"],
 ];

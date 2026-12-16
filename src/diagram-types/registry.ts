@@ -41,6 +41,10 @@ export interface NodeTypeDef {
   fields?: readonly AttrField[];
   /** Ports created with a new entity of this type. */
   defaultPorts?: Array<{ name: string; direction: "in" | "out" | "inout"; dataType?: string }>;
+  /** Height that fits the element's rows, for tables and classes. Applied when its fields change. */
+  autoHeight?(entity: Entity): number;
+  /** A large value drawn under the name, for key figures. */
+  figure?(entity: Entity): { value: string; caption?: string };
 }
 
 export interface RelationshipTypeDef {
@@ -62,6 +66,14 @@ export interface RelationshipTypeDef {
   defaultAttrs?: Record<string, unknown>;
   description?: string;
   fields?: readonly AttrField[];
+  /** Text drawn on the line before the label, for example «include». */
+  stereotype?: string;
+  /** Markers that depend on attributes, such as crow's feet from cardinality. They win over markerStart and markerEnd. */
+  markersFromAttrs?(attrs: Record<string, unknown>): { start?: Marker; end?: Marker };
+  /** Small labels at each end of the line, such as multiplicities. */
+  endLabels?(attrs: Record<string, unknown>): { source?: string; target?: string };
+  /** A dashed line when this returns true, for example a non-identifying relationship. */
+  dashedFromAttrs?(attrs: Record<string, unknown>): boolean;
 }
 
 export type RuleResult = { ok: true } | { ok: false; message: string; suggestion?: string };
@@ -92,6 +104,10 @@ export interface DiagramType {
   view?: "canvas" | "sequence";
   /** Read-only exports that this type supports, by exporter id. */
   exports?: string[];
+  /** Tab on a selected element adds a connected child of this type, as in mind maps and flowcharts. */
+  quickChild?: { nodeType: string; relationship: string; direction: "right" | "down" };
+  /** Charts and datasets can be inserted from the library. */
+  charts?: boolean;
 }
 
 const types = new Map<string, DiagramType>();

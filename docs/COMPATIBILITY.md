@@ -1,6 +1,6 @@
 # AXIOM feature and format compatibility
 
-AXIOM version 0.2.0, milestone 2 (universal editor). The matrix lists what works today. Everything else is marked as
+AXIOM version 0.2.0, milestone 3 (diagram engines). The matrix lists what works today. Everything else is marked as
 planned or blocked and is not shown as working in the app.
 
 Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
@@ -50,8 +50,15 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 
 | Type | Status |
 | --- | --- |
-| Generic graph (registry reference type) | Works |
-| Flowchart, architecture, ER, UML class, use case, sequence, mind map, basic charts | Planned [M3] |
+| Generic graph (registry reference type, charts allowed) | Works |
+| Flowchart: start, end, process, decision, input or output, subprocess, document, data store; checks for missing start or end, dead ends, unreachable steps, one-way and unlabelled decisions | Works |
+| System architecture: clients, services, functions, workers, gateways, load balancers, CDN, databases, caches, storage, search, queues, topics, external systems, boundaries; calls, reads, writes, publishes, consumes, uses, depends; checks for unused stores, queues without producers or consumers, synchronous call loops | Works |
+| Entity relationship: tables with typed columns and keys, views, foreign keys with crow's foot cardinality and ON DELETE; checks keys, referenced columns, types and SET NULL | Works |
+| UML class: classes, abstract classes, interfaces, enumerations, packages; inheritance, realization, association, aggregation, composition, dependency with multiplicities and roles; checks inheritance loops and abstract operations | Works |
+| Use case: actors, use cases, system boundary; association, include, extend (with extension points), generalization | Works |
+| Sequence: participants, actors, boundaries, controllers, stores; synchronous, asynchronous, reply and create messages; activation bars; alt, opt, loop, par, critical and break fragments; reorder with Alt and arrow keys | Works (dedicated view; zoom buttons do not apply to it) |
+| Mind map: central topic, topics and ideas as a tree, cross-links, Tab to add a child | Works |
+| Charts and data: bar, line, area, pie and scatter charts, grouped or stacked, key figures | Works |
 | BPMN, C4, remaining UML, planning, knowledge and advanced charts | Planned [M6] |
 
 ## VOID integration
@@ -75,7 +82,9 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Format | Import | Export |
 | --- | --- | --- |
 | AXIOM native JSON (`axiom.document` v1) | Works, lossless | Works, lossless (host download) |
-| Mermaid, PlantUML, DOT, draw.io, CSV, JSON, SQL DDL, BPMN XML, Vega-Lite | Planned [M6], with fidelity labels | Planned [M6] |
+| SQL DDL (PostgreSQL, MySQL, SQLite) for ER diagrams | Works: CREATE TABLE and ALTER TABLE … FOREIGN KEY; skipped statements are listed | Works: structure only, parents first, cyclic keys as ALTER TABLE |
+| CSV and JSON tables for datasets | Works, in the dataset editor (types inferred) | Works: CSV of the first dataset, formulas neutralised |
+| Mermaid, PlantUML, DOT, draw.io, BPMN XML, Vega-Lite | Planned [M6], with fidelity labels | Planned [M6] |
 | SVG, PNG, JPEG, PDF | Not applicable | Planned [M6] |
 
 ## Platforms

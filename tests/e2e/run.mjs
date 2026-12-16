@@ -235,7 +235,85 @@ try {
   pass("read-only members cannot create; controls say why");
   await page.click("#write");
 
-  // 11. Responsive layouts
+  // 11. Diagram types: ER with SQL import, sequence, mind map, charts
+  const newDiagram = async (title, type, template) => {
+    await clickButton("New diagram");
+    await until(`!!document.querySelector("#new-diagram")`, "the new diagram form");
+    const f = await frame();
+    await f.click("#new-diagram input", { clickCount: 3 });
+    await f.type("#new-diagram input", title);
+    await f.select("#new-diagram label:nth-of-type(2) select", type);
+    await f.select("#new-diagram label:nth-of-type(3) select", template);
+    await f.click("button[form=new-diagram]");
+  };
+  const menuItems = async (label) => {
+    const f = await frame();
+    await f.evaluate((l) => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === l).click(), label);
+    await until(`document.querySelectorAll("[role=menuitem]").length > 0`, `the ${label} menu`);
+    return f.evaluate(() => [...document.querySelectorAll("[role=menuitem]")].map((b) => b.textContent.trim()));
+  };
+
+  await newDiagram("Blog schema", "er", "blog");
+  await until(`${nodeCount} === 5 && ${edgeCount} === 5 && !!document.querySelector(".ax-compartments")`, "the ER diagram");
+  if (await (await frame()).evaluate(() => !!document.querySelector(".btn.has-errors"))) throw new Error("The blog template reports validation errors.");
+  const exportsList = await menuItems("Export");
+  for (const want of ["SQL DDL (PostgreSQL)", "SQL DDL (MySQL)", "SQL DDL (SQLite)"]) if (!exportsList.some((t) => t.startsWith(want))) throw new Error(`Missing export ${want}: ${exportsList.join(", ")}`);
+  await page.keyboard.press("Escape");
+  await page.screenshot({ path: join(SHOTS, "05-er.png") });
+  await menuItems("Import");
+  await (await frame()).evaluate(() => [...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.startsWith("SQL DDL")).click());
+  await until(`!!document.querySelector("[role=dialog] textarea")`, "the import dialog");
+  await (await frame()).type("[role=dialog] textarea", "CREATE TABLE audit_log (id bigint PRIMARY KEY, user_id bigint NOT NULL REFERENCES users(id), at timestamptz);");
+  await (await frame()).click("[role=dialog] .btn.primary");
+  await until(`${nodeCount} === 6 && ${edgeCount} === 6 && !document.querySelector("[role=dialog]")`, "the imported table and its foreign key");
+  pass("ER: the blog template validates, offers SQL exports, and SQL import adds a table wired to an existing one");
+  await clickButton("Back to diagrams");
+
+  await newDiagram("Checkout flow", "sequence", "checkout");
+  await until(`document.querySelectorAll(".seq-msg").length === 9 && document.querySelectorAll(".seq-fragment").length === 1`, "the sequence view");
+  const label2 = () => frame().then((f) => f.evaluate(() => [...document.querySelectorAll(".seq-msg .seq-label")].map((t) => t.textContent)));
+  const before2 = await label2();
+  await (await frame()).evaluate(() => document.querySelectorAll(".seq-msg .seq-hit")[1].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await clickButton("Move down");
+  for (let i = 0; i < 30 && JSON.stringify(await label2()) === JSON.stringify(before2); i += 1) await sleep(100);
+  const after2 = await label2();
+  if (!after2[1]?.includes("insert order") || !after2[2]?.includes("POST /orders")) throw new Error(`Move down did not reorder: ${after2.slice(0, 3).join(" | ")}`);
+  await page.screenshot({ path: join(SHOTS, "06-sequence.png") });
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  await until(`document.querySelectorAll(".seq-msg .seq-label")[1]?.textContent.includes("POST /orders")`, "undo of the reorder");
+  pass("sequence: lifelines, ordered messages and fragments render; reordering is one undoable step");
+  await clickButton("Back to diagrams");
+
+  await newDiagram("Launch ideas", "mind-map", "launch");
+  await until(`${nodeCount} === 14`, "the mind map");
+  const rootId = await (await frame()).evaluate(() => [...document.querySelectorAll(".react-flow__node")].find((n) => n.innerText.includes("Launch v2")).dataset.id);
+  await (await frame()).click(`.react-flow__node[data-id="${rootId}"]`);
+  await until(`!!document.querySelector('.react-flow__node.selected[data-id="${rootId}"]')`, "the selected root");
+  await page.keyboard.press("Tab");
+  await until(`${nodeCount} === 15 && !!document.querySelector(".inline-edit")`, "a new child in rename mode");
+  await page.keyboard.type("Partners");
+  await page.keyboard.press("Enter");
+  await until(`[...document.querySelectorAll(".ax-label")].some((l) => l.textContent === "Partners") && ${edgeCount} === 14`, "the named, connected child");
+  await page.screenshot({ path: join(SHOTS, "07-mind-map.png") });
+  pass("mind map: Tab adds a connected child and starts renaming it");
+  await clickButton("Back to diagrams");
+
+  await newDiagram("Revenue", "charts", "revenue");
+  await until(`document.querySelectorAll(".ax-chart-node").length === 2 && document.querySelectorAll(".ax-chart-bar").length === 12 && document.querySelectorAll(".ax-figure-value").length === 2`, "the charts");
+  const chartId = await (await frame()).evaluate(() => document.querySelector(".react-flow__node-chart").dataset.id);
+  await (await frame()).click(`.react-flow__node[data-id="${chartId}"] .ax-chart-title`);
+  await clickButton("Edit data");
+  await until(`!!document.querySelector(".ds-table")`, "the dataset editor");
+  const fd = await frame();
+  await fd.click(".ds-table tbody tr:nth-child(1) td:nth-child(3) input", { clickCount: 3 });
+  await fd.type(".ds-table tbody tr:nth-child(1) td:nth-child(3) input", "90");
+  await clickButton("Save");
+  await until(`!document.querySelector(".ds-table") && [...document.querySelectorAll(".ax-chart-bar title")].some((t) => t.textContent === "Revenue, Jan: 90")`, "the edited value on the chart");
+  await page.screenshot({ path: join(SHOTS, "08-charts.png") });
+  pass("charts: bar and line charts and key figures render; editing data updates every chart");
+  await clickButton("Back to diagrams");
+
+  // 12. Responsive layouts
   for (const [name, width, height] of [["tablet", 820, 1100], ["phone", 390, 844]]) {
     await page.setViewport({ width: 1280, height: 860 });
     await page.select("#viewport", width === 820 ? "768px" : "375px");

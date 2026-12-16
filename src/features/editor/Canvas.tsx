@@ -12,6 +12,9 @@ import { EDGE_TYPES, MarkerDefs, type RouteData } from "./edges";
 import { useApply, useEditor, useSnapshot } from "./EditorContext";
 import { NODE_TYPES, type AnnotationData, type ElementData, type GroupData } from "./nodes";
 import { QuickCreate } from "./QuickCreate";
+import { ChartNode, type ChartData } from "./ChartView";
+
+const CANVAS_NODE_TYPES = { ...NODE_TYPES, chart: ChartNode };
 
 const portOf = (handle?: string | null) => (handle?.startsWith("p:") ? handle.slice(2) : undefined);
 
@@ -59,6 +62,15 @@ export function buildNodes(doc: AxiomDocument, pageId: string, selected: Set<str
       id: a.id, type: "annotation", position: { x: a.x, y: a.y }, width: a.w, height: a.h, zIndex: a.z, selected: selected.has(a.id),
       draggable: canWrite && !isLocked, connectable: false, ariaLabel: `${a.kind}: ${a.text ?? ""}`.slice(0, 120),
       data: { annotation: a, locked: isLocked } satisfies AnnotationData,
+    });
+  }
+  for (const c of Object.values(doc.charts)) {
+    if (c.pageId !== pageId || hidden.has(c.layerId)) continue;
+    const isLocked = locked.has(c.layerId);
+    nodes.push({
+      id: c.id, type: "chart", position: { x: c.x, y: c.y }, width: c.w, height: c.h, zIndex: c.z, selected: selected.has(c.id),
+      draggable: canWrite && !isLocked, connectable: false, ariaLabel: `Chart: ${c.title ?? doc.datasets[c.datasetId]?.name ?? ""}`,
+      data: { chart: c, dataset: doc.datasets[c.datasetId], locked: isLocked } satisfies ChartData,
     });
   }
   const PAD = 24;
@@ -187,6 +199,8 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
       if (p && (p.x !== x || p.y !== y)) commands.push({ op: "placement.update", id: n.id, patch: { x, y } });
       const a = current.annotations[n.id];
       if (a && (a.x !== x || a.y !== y)) commands.push({ op: "annotation.update", id: n.id, patch: { x, y } });
+      const c = current.charts[n.id];
+      if (c && (c.x !== x || c.y !== y)) commands.push({ op: "chart.update", id: n.id, patch: { x, y } });
       if (current.groups[n.id]) {
         const before = derived.find((d) => d.id === n.id);
         if (before) moveGroup(n.id, x - Math.round(before.position.x), y - Math.round(before.position.y));
@@ -261,7 +275,7 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
     <div className="canvas-wrap" ref={wrapper} onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-axiom-type")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }} onDrop={onDrop}>
       <MarkerDefs />
       <ReactFlow
-        nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES}
+        nodes={nodes} edges={edges} nodeTypes={CANVAS_NODE_TYPES} edgeTypes={EDGE_TYPES}
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onNodeDragStop={onNodeDragStop}
         onConnect={onConnect} onConnectEnd={onConnectEnd} isValidConnection={isValidConnection} onReconnect={onReconnect}
         connectionMode={ConnectionMode.Loose} nodesConnectable={canWrite} nodesDraggable={canWrite} edgesReconnectable={canWrite}
@@ -290,7 +304,7 @@ export function Canvas({ onViewport }: { onViewport?: (v: Viewport) => void }) {
 }
 
 const MENUS: Record<"node" | "edge" | "pane", Array<string | "-">> = {
-  node: ["rename", "copy", "cut", "duplicate", "-", "group", "ungroup", "front", "back", "lock", "layout-sel", "-", "delete"],
+  node: ["rename", "add-child", "copy", "cut", "duplicate", "-", "group", "ungroup", "front", "back", "lock", "layout-sel", "-", "delete"],
   edge: ["hide-route", "-", "delete"],
   pane: ["paste", "select-all", "-", "fit", "layout-layered", "-", "add-page"],
 };

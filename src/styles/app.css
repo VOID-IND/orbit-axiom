@@ -238,6 +238,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .lib-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-item svg { flex: none; }
 .lib-shape { fill: none; stroke: var(--void-muted); stroke-width: 1; }
+.lib-chart path { fill: none; stroke: var(--void-muted); stroke-width: 1.2; }
 .row-with-action { display: flex; align-items: center; gap: 2px; }
 .layer-row { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 12px; }
 .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -356,6 +357,10 @@ kbd { font-family: var(--void-mono); font-size: 11px; color: var(--void-muted); 
 .ax-comp-rows li.muted { color: var(--void-muted); }
 .ax-comp-rows li.static .row-main { text-decoration: underline; }
 .ax-comp-rows li.italic .row-main { font-style: italic; }
+.ax-figure { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; padding: 10px 14px; overflow: hidden; }
+.ax-figure-name { font-size: 11px; color: var(--void-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ax-figure-value { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.ax-figure-caption { font-size: 11px; color: var(--void-muted); }
 .ax-badge { position: absolute; top: 4px; right: 6px; font-size: 10px; letter-spacing: 0.04em; color: var(--void-muted); text-transform: uppercase; pointer-events: none; }
 .ax-issue { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--void-danger); color: var(--void-bg); font-size: 10px; font-weight: 700; }
 .ax-lock { position: absolute; bottom: 3px; right: 5px; font-size: 9px; color: var(--void-muted); }
@@ -377,6 +382,72 @@ kbd { font-family: var(--void-mono); font-size: 11px; color: var(--void-muted); 
 .react-flow__edge.selected .ax-edge, .ax-edge.is-selected { stroke: var(--ax-select); stroke-width: 1.75; }
 .ax-edge-label { position: absolute; padding: 1px 5px; border: 1px solid var(--void-border); border-radius: 3px; background: var(--void-bg); color: var(--void-text); font-size: 11px; pointer-events: all; white-space: nowrap; }
 .ax-edge-label.is-selected { border-color: var(--void-muted); }
+.ax-end-label { position: absolute; padding: 0 2px; color: var(--void-muted); font-size: 10px; font-family: var(--void-mono); white-space: nowrap; pointer-events: none; }
+
+.ax-chart-node { position: relative; display: flex; flex-direction: column; border: 1px solid var(--void-border); border-radius: 6px; background: var(--void-panel); overflow: hidden; }
+.ax-chart-node.is-selected { border-color: var(--ax-select); }
+.ax-chart-title { height: 24px; padding: 6px 10px 0; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ax-chart { display: block; overflow: visible; font-size: 10px; }
+.ax-chart text { fill: var(--void-muted); font-family: var(--void-font); }
+.ax-chart-legend text { fill: var(--void-text); }
+.ax-chart-empty { font-size: 12px; }
+.ax-chart-grid { stroke: var(--void-border); stroke-width: 1; }
+.ax-chart-axis { stroke: var(--void-muted); stroke-width: 1; }
+.ax-chart-line { fill: none; stroke-width: 1.75; }
+.ax-chart .tone-0 { --tone: var(--void-text); }
+.ax-chart .tone-1 { --tone: color-mix(in srgb, var(--void-text) 62%, var(--void-bg)); }
+.ax-chart .tone-2 { --tone: color-mix(in srgb, var(--void-text) 42%, var(--void-bg)); }
+.ax-chart .tone-3 { --tone: color-mix(in srgb, var(--void-text) 78%, var(--void-bg)); }
+.ax-chart .tone-4 { --tone: color-mix(in srgb, var(--void-text) 30%, var(--void-bg)); }
+.ax-chart .tone-5 { --tone: color-mix(in srgb, var(--void-text) 52%, var(--void-bg)); }
+.ax-chart line[class^="tone-"], .ax-chart-line { stroke: var(--tone); }
+.ax-chart-bar, .ax-chart-point { fill: var(--tone); }
+.ax-chart-area { fill: var(--tone); opacity: 0.16; }
+.ax-chart-slice { fill: var(--tone); stroke: var(--void-panel); stroke-width: 1.5; }
+/* ── sequence view ── */
+.seq-wrap { position: absolute; inset: 0; overflow: auto; padding: 0 0 24px; background: var(--void-bg); }
+.seq-bar { position: sticky; top: 0; left: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--void-border); background: var(--void-panel); }
+.seq-bar .input { width: auto; min-height: 28px; font-size: 12px; max-width: 170px; }
+.seq-bar input.input { min-width: 140px; }
+.seq { display: block; font-size: 12px; }
+.seq text { fill: var(--void-text); font-family: var(--void-font); }
+.seq-lifeline { stroke: var(--void-muted); stroke-dasharray: 4 4; stroke-width: 1; }
+.seq-head { fill: var(--ax-node-fill); stroke: var(--ax-node-stroke); stroke-width: 1; }
+.seq-head-outline { fill: none; stroke: var(--ax-node-stroke); stroke-width: 1.25; }
+.seq-life.is-selected .seq-head, .seq-life.is-selected .seq-head-outline { stroke: var(--ax-select); stroke-width: 1.75; }
+.seq-head-text { font-weight: 500; }
+.seq-badge { fill: var(--void-muted) !important; font-size: 9px; letter-spacing: 0.04em; }
+.seq-activation { fill: var(--void-elevated); stroke: var(--void-muted); stroke-width: 1; }
+.seq-hit { fill: none; stroke: transparent; stroke-width: 16; cursor: pointer; }
+.seq-line { fill: none; stroke: var(--void-muted); stroke-width: 1.25; pointer-events: none; }
+.seq-msg.is-selected .seq-line { stroke: var(--ax-select); stroke-width: 1.75; }
+.seq-msg:focus-visible { outline: none; }
+.seq-msg:focus-visible .seq-line { stroke: var(--ax-select); stroke-width: 2; }
+.seq-label { font-size: 12px; pointer-events: none; }
+.seq-num { fill: var(--void-muted) !important; font-variant-numeric: tabular-nums; }
+.seq-fragment rect { fill: none; stroke: var(--void-muted); stroke-width: 1; }
+.seq-fragment path, .seq-fragment line { fill: none; stroke: var(--void-muted); stroke-width: 1; }
+.seq-fragment.is-selected rect { stroke: var(--ax-select); stroke-width: 1.5; }
+.seq-frag-kind { font-size: 11px; font-weight: 600; }
+.seq-frag-guard { fill: var(--void-muted) !important; font-size: 11px; }
+[role="button"] { cursor: pointer; }
+
+/* ── dataset editor ── */
+.ds-editor { display: flex; flex-direction: column; gap: 10px; }
+.ds-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; }
+.label.grow { flex: 1 1 200px; }
+.ds-import { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--void-border); border-radius: var(--void-radius); }
+.ds-import-actions { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.ds-table-wrap { max-height: 46vh; overflow: auto; border: 1px solid var(--void-border); border-radius: var(--void-radius); }
+.ds-table { border-collapse: collapse; font-size: 12px; }
+.ds-table th, .ds-table td { padding: 2px; border-bottom: 1px solid var(--void-border); border-right: 1px solid var(--void-border); vertical-align: top; }
+.ds-table thead th { position: sticky; top: 0; z-index: 1; background: var(--void-elevated); min-width: 140px; }
+.ds-table .input { min-height: 26px; padding: 0 6px; border-color: transparent; background: transparent; font-size: 12px; }
+.ds-table .input:focus-visible { border-color: var(--void-muted); }
+.ds-table .input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ds-table .input[data-invalid="true"] { border-color: var(--void-danger); }
+.ds-col-meta { display: flex; align-items: center; gap: 2px; }
+.ds-rownum { width: 32px; min-width: 32px !important; text-align: center; }
 
 @media (max-width: 720px) {
   .hide-narrow { display: none; }

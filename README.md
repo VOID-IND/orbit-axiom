@@ -6,9 +6,9 @@
 Every diagram is a structured document. Each element and relationship has a stable id, a type and attributes, so
 people and agents can edit, search and serialize it the same way. ORBIT Canvas stays VOID's free-form whiteboard.
 
-**Status:** milestone 2, universal editor. The document model, storage, document manager and visual editor (canvas,
-library, inspector, connectors, auto layout, undo, autosave, history, recovery) are complete and tested. Specialised
-diagram types come in milestone 3. See [COMPATIBILITY](docs/COMPATIBILITY.md) for what works today.
+**Status:** milestone 3, diagram engines. The document model, storage, document manager, visual editor and eight
+diagram types (flowchart, architecture, ER with SQL, UML class, use case, sequence, mind map, charts) are complete and
+tested. VOID Lattice integration beyond documents comes in milestone 4. See [COMPATIBILITY](docs/COMPATIBILITY.md) for what works today.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ diagram types come in milestone 3. See [COMPATIBILITY](docs/COMPATIBILITY.md) fo
 ```sh
 npm install
 npm run dev          # local preview at http://localhost:3000
-npm test             # 106 unit and storage tests
+npm test             # 168 unit and storage tests
 npm run test:e2e     # Chrome against `void dev` (set CHROME_PATH if Chrome is elsewhere)
 npm run typecheck
 npm run check        # void validate and void build --check
@@ -50,7 +50,8 @@ src/integrations/  VOID adapters (vdk/store.ts: conditional, atomic chunked stor
 src/features/      document manager and editor (canvas, library, inspector, panels, palette)
 src/state/         editor session: undo, autosave, history notes, recovery
 src/layout/        ELK, grid and circular layouts
-src/renderers/     shape and marker geometry
+src/renderers/     shape, marker and chart geometry
+src/formats/       SQL DDL, CSV and JSON tables, and the import and export registry
 src/components/    accessible primitives: dialog, menu, icons, thumbnail
 tests/             core, storage, e2e (void dev) and integration (VOID Core)
 docs/              contract status, compatibility, architecture

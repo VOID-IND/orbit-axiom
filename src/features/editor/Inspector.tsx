@@ -3,6 +3,8 @@ import type { AxiomDocument, JsonValue, Style } from "../../core/schema/document
 import { validateDocument } from "../../core/validation/run";
 import { checkConnection, getDiagramType, nodeTypeOf, relationshipTypeOf, type AttrField, type ScalarField } from "../../diagram-types/registry";
 import { align, groupSelection, zOrder, type Alignment } from "./actions";
+import { CHART_KINDS, columnIndex, specOf } from "../../diagram-types/charts";
+import { DatasetEditor } from "./DatasetEditor";
 import { useApply, useEditor, useSnapshot } from "./EditorContext";
 
 /** A text field that commits on blur or Enter, so one edit is one undo step. */
@@ -159,6 +161,7 @@ export function Inspector() {
   const placement = nodeId ? doc.placements[nodeId] : undefined;
   const annotation = nodeId ? doc.annotations[nodeId] : undefined;
   const group = nodeId ? doc.groups[nodeId] : undefined;
+  const chart = nodeId ? doc.charts[nodeId] : undefined;
   const route = edgeId ? doc.routes[edgeId] : undefined;
 
   if (placement) {
@@ -174,7 +177,12 @@ export function Inspector() {
         <section className="insp-section" aria-label="Element">
           <TextField label="Name" value={entity.name} disabled={ro} onCommit={(name) => name.trim() && apply([{ op: "entity.update", id: entity.id, patch: { name: name.trim() } }], "Rename")} />
           <TextField label="Description" multiline maxLength={4000} value={entity.description ?? ""} disabled={ro} onCommit={(description) => apply([{ op: "entity.update", id: entity.id, patch: { description } }], "Edit description")} />
-          {def?.fields && <Fields fields={def.fields} attrs={entity.attrs} disabled={ro} onChange={(attrs) => apply([{ op: "entity.update", id: entity.id, patch: { attrs } }], `Edit ${def.name.toLowerCase()}`)} />}
+          {def?.fields && <Fields fields={def.fields} attrs={entity.attrs} disabled={ro} onChange={(attrs) => {
+            // Elements that list rows (tables, classes) resize to fit, in the same undo step.
+            const h = def.autoHeight?.({ ...entity, attrs });
+            const fit = h === undefined ? [] : Object.values(doc.placements).filter((p) => p.entityId === entity.id && !p.locked && p.h !== h).map((p) => ({ op: "placement.update", id: p.id, patch: { h } }));
+            apply([{ op: "entity.update", id: entity.id, patch: { attrs } }, ...fit], `Edit ${def.name.toLowerCase()}`);
+          }} />}
           <p className="muted small">{rels.length} relationship{rels.length === 1 ? "" : "s"}{others.length ? ` · also on ${others.length} other placement${others.length === 1 ? "" : "s"}` : ""}</p>
         </section>
         <IssueList doc={doc} ids={[entity.id, placement.id]} />
@@ -281,6 +289,8 @@ export function Inspector() {
     );
   }
 
+  if (chart) return <ChartInspector chartId={chart.id} />;
+
   if (group) {
     return (
       <div className="inspector" aria-label="Inspector">
@@ -334,6 +344,83 @@ export function Inspector() {
         <label className="check"><input type="checkbox" checked={doc.view.grid.snap} disabled={ro} onChange={(e) => apply([{ op: "document.update", patch: { view: { grid: { ...doc.view.grid, snap: e.target.checked } } } }], "Snap")} />Snap to grid</label>
         <NumberField label="Grid size" min={2} value={doc.view.grid.size} disabled={ro} onCommit={(size) => apply([{ op: "document.update", patch: { view: { grid: { ...doc.view.grid, size: Math.min(200, Math.round(size)) } } } }], "Grid size")} />
       </section>
+    </div>
+  );
+}
+
+const KIND_NAMES: Record<string, string> = { bar: "Bar", line: "Line", area: "Area", pie: "Pie", scatter: "Scatter" };
+
+function ChartInspector({ chartId }: { chartId: string }) {
+  const { doc } = useSnapshot();
+  const { canWrite } = useEditor();
+  const { apply } = useApply();
+  const [editing, setEditing] = useState(false);
+  const chart = doc.charts[chartId]!;
+  const ds = doc.datasets[chart.datasetId];
+  const spec = specOf(chart);
+  const ro = !canWrite;
+  const setSpec = (patch: Record<string, unknown>, label: string) => apply([{ op: "chart.update", id: chart.id, patch: { spec: { ...chart.spec, ...patch } } }], label);
+  const xi = ds ? columnIndex(ds, spec.x) : -1;
+  const yIds = new Set(ds ? spec.y.map((r) => ds.columns[columnIndex(ds, r)]?.id).filter(Boolean) : []);
+  const numeric = ds?.columns.filter((c) => c.type === "number") ?? [];
+  return (
+    <div className="inspector" aria-label="Inspector">
+      <p className="insp-kind">Chart · {KIND_NAMES[spec.kind]}</p>
+      <h2 className="insp-title">{chart.title || "Untitled chart"}</h2>
+      <section className="insp-section">
+        <TextField label="Title" value={chart.title ?? ""} disabled={ro} onCommit={(title) => apply([{ op: "chart.update", id: chart.id, patch: { title: title.trim() ? title.trim() : null } }], "Rename chart")} />
+        <label className="label">Chart type
+          <select className="input" value={spec.kind} disabled={ro} onChange={(e) => setSpec({ kind: e.target.value }, "Change chart type")}>
+            {CHART_KINDS.map((k) => <option key={k} value={k}>{KIND_NAMES[k]}</option>)}
+          </select>
+        </label>
+        <label className="label">Dataset
+          <select className="input" value={chart.datasetId} disabled={ro} onChange={(e) => apply([{ op: "chart.update", id: chart.id, patch: { datasetId: e.target.value } }], "Change dataset")}>
+            {!ds && <option value={chart.datasetId}>Missing dataset</option>}
+            {Object.values(doc.datasets).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.rows.length} rows)</option>)}
+          </select>
+        </label>
+        {ds && <button type="button" className="btn small-btn" onClick={() => setEditing(true)}>{canWrite ? "Edit data" : "View data"}</button>}
+      </section>
+      {ds && (
+        <section className="insp-section">
+          <h3 className="insp-heading">Columns</h3>
+          <label className="label">{spec.kind === "pie" ? "Slice labels" : spec.kind === "scatter" ? "X axis (numbers)" : "Categories (x axis)"}
+            <select className="input" value={xi >= 0 ? ds.columns[xi]!.id : ""} disabled={ro} onChange={(e) => setSpec({ x: e.target.value }, "Change x column")}>
+              <option value="">Choose a column</option>
+              {(spec.kind === "scatter" ? numeric : ds.columns).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <fieldset className="list-field">
+            <legend>{spec.kind === "pie" ? "Value" : "Values"}</legend>
+            {numeric.length === 0 && <p className="muted small">The dataset has no number columns.</p>}
+            {numeric.map((c) => (
+              <label key={c.id} className="check">
+                <input type={spec.kind === "pie" ? "radio" : "checkbox"} name={`y-${chart.id}`} checked={yIds.has(c.id)} disabled={ro}
+                  onChange={(e) => {
+                    const current = [...yIds] as string[];
+                    const next = spec.kind === "pie" ? [c.id] : e.target.checked ? [...current, c.id] : current.filter((id) => id !== c.id);
+                    setSpec({ y: next }, "Change value columns");
+                  }} />{c.name}
+              </label>
+            ))}
+          </fieldset>
+          {(spec.kind === "bar" || spec.kind === "area") && <label className="check"><input type="checkbox" checked={spec.stacked === true} disabled={ro} onChange={(e) => setSpec({ stacked: e.target.checked }, "Stack series")} />Stack series</label>}
+          {spec.kind !== "pie" && <label className="check"><input type="checkbox" checked={spec.legend !== false} disabled={ro} onChange={(e) => setSpec({ legend: e.target.checked }, "Legend")} />Show legend</label>}
+          {spec.kind !== "pie" && <TextField label="X axis title" value={spec.xLabel ?? ""} disabled={ro} onCommit={(xLabel) => setSpec({ xLabel }, "Axis title")} />}
+        </section>
+      )}
+      <details className="insp-section">
+        <summary className="insp-heading">Position and size</summary>
+        <div className="num-grid">
+          <NumberField label="X" value={chart.x} disabled={ro} onCommit={(x) => apply([{ op: "chart.update", id: chart.id, patch: { x } }], "Move")} />
+          <NumberField label="Y" value={chart.y} disabled={ro} onCommit={(y) => apply([{ op: "chart.update", id: chart.id, patch: { y } }], "Move")} />
+          <NumberField label="W" min={160} value={chart.w} disabled={ro} onCommit={(w) => apply([{ op: "chart.update", id: chart.id, patch: { w } }], "Resize")} />
+          <NumberField label="H" min={120} value={chart.h} disabled={ro} onCommit={(h) => apply([{ op: "chart.update", id: chart.id, patch: { h } }], "Resize")} />
+        </div>
+      </details>
+      <IssueList doc={doc} ids={[chart.id, chart.datasetId]} />
+      {editing && ds && <DatasetEditor datasetId={ds.id} onClose={() => setEditing(false)} />}
     </div>
   );
 }

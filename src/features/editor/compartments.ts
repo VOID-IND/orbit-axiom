@@ -46,7 +46,7 @@ export function compartmentsOf(entity: Entity, def?: NodeTypeDef): Compartments 
     }));
     const methods = list(entity.attrs.methods).map((m): Row => ({
       marker: VISIBILITY[str(m.visibility)] ?? "", markerLabel: str(m.visibility) || undefined,
-      text: `${str(m.name)}(${list(m.params).map((p) => `${str(p.name)}${p.type ? `: ${str(p.type)}` : ""}`).join(", ")})${m.returns ? `: ${str(m.returns)}` : ""}`,
+      text: `${str(m.name)}(${typeof m.params === "string" ? m.params : list(m.params).map((p) => `${str(p.name)}${p.type ? `: ${str(p.type)}` : ""}`).join(", ")})${m.returns ? `: ${str(m.returns)}` : ""}`,
       className: [m.static ? "static" : "", m.abstract ? "italic" : ""].filter(Boolean).join(" ") || undefined,
     }));
     const literals = list(entity.attrs.literals).map((l): Row => ({ text: str(l.name) }));

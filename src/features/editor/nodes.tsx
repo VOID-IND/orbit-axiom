@@ -94,7 +94,14 @@ export const ElementNode = memo(function ElementNode({ data, selected, width, he
           stroke={style.stroke ?? "var(--ax-node-stroke)"} strokeWidth={style.strokeWidth ?? 1}
           strokeDasharray={style.strokeStyle === "dashed" || shape === "frame" ? "6 4" : style.strokeStyle === "dotted" ? "1.5 3" : undefined} />
       </svg>
-      {compartments ? (
+      {def?.figure ? (
+        <div className="ax-figure">
+          {editing ? <InlineEdit value={entity.name} onDone={() => setEditing(false)} onCommit={(name) => apply([{ op: "entity.update", id: entity.id, patch: { name } }], "Rename")} />
+            : <span className="ax-figure-name">{entity.name}</span>}
+          <span className="ax-figure-value">{def.figure(entity).value}</span>
+          {def.figure(entity).caption && <span className="ax-figure-caption">{def.figure(entity).caption}</span>}
+        </div>
+      ) : compartments ? (
         <div className="ax-compartments">
           <div className="ax-comp-head">
             {compartments.stereotype && <span className="stereo">«{compartments.stereotype}»</span>}

@@ -17,6 +17,7 @@ const PATHS = {
   close: "M4 4l8 8M12 4l-8 8",
   check: "m3.5 8.5 3 3 6-7",
   chevron: "m4.5 6.5 3.5 3.5 3.5-3.5",
+  export: "M8 10.5v-8m-3 3 3-3 3 3M3 13.5h10",
   sidebar: "M2.5 3h11v10h-11V3Zm3.5 0v10",
   inspector: "M2.5 3h11v10h-11V3Zm7.5 0v10",
   undo: "M5.5 4 2.5 7l3 3M3 7h6.5a3.5 3.5 0 0 1 0 7H8",

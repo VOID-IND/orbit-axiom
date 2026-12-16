@@ -39,9 +39,9 @@ Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contra
 
 ## Milestone 3: Professional diagram engines
 
-- [ ] 3.1 Flowchart, system architecture, ER (with DDL export), UML class, use case, sequence, mind map, basic charts.
-- [ ] 3.2 Templates, semantic schemas and validation rules for each.
-- [ ] 3.3 Dataset editor, CSV and JSON import, chart specification and renderer.
+- [x] 3.1 Flowchart, system architecture, ER (SQL DDL export for PostgreSQL, MySQL, SQLite, and DDL import), UML class, use case, sequence (dedicated view), mind map (Tab adds a child), basic charts.
+- [x] 3.2 Templates, semantic schemas and validation rules for each. Every template is tested to validate without warnings and without overlapping elements.
+- [x] 3.3 Dataset editor, CSV and JSON import, chart specification and SVG renderer (bar, line, area, pie, scatter; grouped and stacked).
 
 ## Milestone 4: Native VOID integration
 

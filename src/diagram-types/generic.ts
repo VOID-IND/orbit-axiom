@@ -1,5 +1,13 @@
 import type { Operation } from "../core/commands/operations";
+import { architectureType } from "./architecture";
+import { chartIssues, chartsType } from "./charts";
+import { erType } from "./er";
+import { flowchartType } from "./flowchart";
+import { mindMapType } from "./mind-map";
 import { registerDiagramType, type DiagramType } from "./registry";
+import { sequenceType } from "./sequence";
+import { umlClassType } from "./uml-class";
+import { useCaseType } from "./use-case";
 
 const nodeTypes: DiagramType["nodeTypes"] = [
   { id: "node", name: "Node", category: "General", description: "A general element.", defaultSize: { w: 160, h: 64 }, shape: "rounded", keywords: ["box", "item"] },
@@ -17,7 +25,8 @@ export const genericDiagramType: DiagramType = {
     { id: "link", name: "Link", defaultDirection: "forward", sources: "*", targets: "*", allowSelf: true, allowParallel: true, markerEnd: "arrow" },
     { id: "contains", name: "Contains", defaultDirection: "forward", sources: ["group-node", "node"], targets: "*", allowSelf: false, allowParallel: false, markerStart: "diamond-filled", markerEnd: "none" },
   ],
-  validators: [],
+  validators: [chartIssues],
+  charts: true,
   defaultLayout: { algorithm: "layered", direction: "right", spacing: 48 },
   templates: [
     {
@@ -47,8 +56,9 @@ export const genericDiagramType: DiagramType = {
 };
 
 let registered = false;
+/** Registers every built-in diagram type once. Order is the order shown when creating a diagram. */
 export function registerBuiltInTypes(): void {
   if (registered) return;
   registered = true;
-  registerDiagramType(genericDiagramType);
+  for (const type of [genericDiagramType, flowchartType, architectureType, erType, umlClassType, useCaseType, sequenceType, mindMapType, chartsType]) registerDiagramType(type);
 }
