@@ -252,6 +252,15 @@ export class DocumentStore {
     return values;
   }
 
+  async currentRevision(recordId: string): Promise<number | null> {
+    try {
+      const { index } = await this.readIndex(recordId);
+      return index.rev;
+    } catch {
+      return null;
+    }
+  }
+
   async load(recordId: string): Promise<LoadedDocument> {
     const hint = this.hints.get(recordId);
     const preload = hint && this.readChunks(hint).catch(() => undefined);
@@ -512,6 +521,33 @@ export class DocumentStore {
     try {
       await this.run([...head, ...removals.slice(0, fits)]);
     } catch (error) {
+      if (fits > 0 && isConflict(error)) {
+        // A stale chunk removal can trigger a batch conflict even when the document index itself is unchanged.
+        const latest = await this.readIndex(recordId).catch(() => null);
+        if (latest && latest.index.rev === doc.revision) {
+          try {
+            await this.run(head);
+            await this.discard(stale);
+            const trim = log && this.trimHistory(next.id).catch(() => undefined);
+            if (!Object.values(next.entities).some((e) => e.published) && !(await this.entityRecords(next.id)).length) {
+              await trim;
+              return { recordId, doc: next, published: {} };
+            }
+            try {
+              const published = await this.syncPublished(recordId, next);
+              await trim;
+              return { recordId, doc: next, published };
+            } catch (publishErr) {
+              await trim;
+              return { recordId, doc: next, published: {}, publishError: messageOf(publishErr) };
+            }
+          } catch (retryError) {
+            await this.discard(staged);
+            if (isConflict(retryError)) throw new ConflictError();
+            throw retryError;
+          }
+        }
+      }
       await this.discard(staged);
       if (isConflict(error)) throw new ConflictError();
       throw error;

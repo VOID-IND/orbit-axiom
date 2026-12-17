@@ -1,6 +1,6 @@
 {
   "name": "orbit-axiom",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "description": "AXIOM: structured diagrams, system models and charts for VOID.",

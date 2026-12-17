@@ -24,6 +24,8 @@ const PATHS = {
   redo: "M10.5 4l3 3-3 3M13 7H6.5a3.5 3.5 0 0 0 0 7H8",
   layout: "M2.5 2.5h4v3h-4v-3Zm7 8h4v3h-4v-3Zm-7 0h4v3h-4v-3ZM4.5 5.5v5m0-2.5h7v2.5",
   diagram: "M2.5 3h4v3h-4V3Zm7 7h4v3h-4v-3Zm0-7h4v3h-4V3ZM6.5 4.5h3M11.5 6v4M4.5 6v4.5h5",
+  maximize: "M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10",
+  minimize: "M6 2.5V6H2.5M10 2.5V6h3.5M13.5 10H10v3.5M2.5 10H6v3.5",
 } as const;
 
 export type IconName = keyof typeof PATHS;

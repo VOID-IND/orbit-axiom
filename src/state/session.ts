@@ -259,6 +259,17 @@ export class EditorSession {
     return copy.recordId;
   }
 
+  /** After a conflict: save the current edits on top of the latest stored revision. */
+  async overwrite(): Promise<void> {
+    const remoteRev = await this.options.store.currentRevision(this.recordId);
+    if (remoteRev === null) throw new Error("This diagram no longer exists.");
+    this.saved = { ...this.saved, revision: remoteRev };
+    this.state = "dirty";
+    this.error = "";
+    this.emit();
+    return this.save();
+  }
+
   private async writeRecovery() {
     const recovery = this.options.recovery;
     if (!recovery) return;

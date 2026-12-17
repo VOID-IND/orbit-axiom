@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useVoid } from "@void-platform/sdk/react";
 import { ReactFlowProvider, useReactFlow, useViewport } from "@xyflow/react";
 import type { AxiomDocument, LayoutConfig } from "../../core/schema/document";
 import { canonicalJson } from "../../core/storage/canonical";
@@ -8,6 +9,7 @@ import { Dialog } from "../../components/Dialog";
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
 import { Spinner } from "../../components/Spinner";
+import { useFullscreen } from "../../components/useFullscreen";
 import { getDiagramType } from "../../diagram-types/registry";
 import { CorruptDocumentError, NotFoundError, type LoadedDocument } from "../../integrations/vdk/store";
 import { computeLayout, type LayoutAlgorithm } from "../../layout";
@@ -44,6 +46,7 @@ interface EditorProps {
 /** Loads a document, offers unsaved changes from an earlier session, and hosts the editor. */
 export function Editor({ recordId, initialDoc, focusElement, onBack, onOpen }: EditorProps) {
   const { store, notify, prefs } = useAxiom();
+  const app = useVoid();
   const makeSession = useCallback((loaded: LoadedDocument) => new EditorSession({
     store, recordId: loaded.recordId, doc: loaded.doc, published: loaded.published, onError: (m) => notify(m, "error"),
     recovery: {
@@ -91,8 +94,22 @@ export function Editor({ recordId, initialDoc, focusElement, onBack, onOpen }: E
     void open();
   }, [open]);
 
-  // Leaving the editor saves pending edits first. A conflicted session has nothing it may save.
   const session = load.kind === "ready" ? load.session : null;
+
+  // Silently stay in sync when external changes arrive while there are no unsaved edits.
+  useEffect(() => {
+    if (!session) return;
+    return app.on("records-changed", () => {
+      if (session.getSnapshot().save !== "saved") return;
+      void store.currentRevision(recordId).then((remoteRev) => {
+        if (remoteRev !== null && remoteRev !== session.document.revision && session.getSnapshot().save === "saved") {
+          void open();
+        }
+      });
+    });
+  }, [app, session, store, recordId, open]);
+
+  // Leaving the editor saves pending edits first. A conflicted session has nothing it may save.
   useEffect(() => {
     if (!session) return;
     const flush = () => { void session.save(); };
@@ -158,6 +175,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
   const { doc } = snap;
   const flow = useReactFlow();
   const narrow = useNarrow();
+  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
   const type = getDiagramType(doc.type);
   const pages = useMemo(() => [...doc.pages].sort((a, b) => a.order - b.order), [doc.pages]);
 
@@ -458,6 +476,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
     { id: "grid", label: doc.view.grid.enabled ? "Hide grid" : "Show grid", disabled: !canWrite, run: () => apply([{ op: "document.update", patch: { view: { grid: { ...doc.view.grid, enabled: !doc.view.grid.enabled } } } }], "Grid") },
     { id: "minimap", label: prefs.minimap ? "Hide minimap" : "Show minimap", run: () => setPrefs({ minimap: !prefs.minimap }) },
     { id: "focus", label: focusMode ? "Show panels" : "Focus mode (hide panels)", run: () => setPrefs(focusMode ? { left: true, right: true } : { left: false, right: false }) },
+    { id: "fullscreen", label: isFullscreen ? "Exit fullscreen" : "Enter fullscreen", run: () => void toggleFullscreen() },
     { id:"export-page",label:"Export PNG, SVG, PDF or JPEG preview",run:preview },
     { id: "export-json", label: "Export AXIOM JSON", run: () => void exportJson() },
     ...exporters.map((x) => ({ id: `export-${x.id}`, label: `Export ${x.label}`, run: () => { const text = x.run(session.document); if (text !== null) void exportText_(text, x.ext); else notify(`Nothing to export as ${x.label}.`, "info"); } })),
@@ -581,6 +600,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
                 })),
               ]} />
             <button type="button" className="icon-btn" onClick={() => setPalette(true)} aria-label="Command palette" title={`Command palette (${MOD}K)`}><Icon name="search" /></button>
+            <button type="button" className="icon-btn" onClick={() => void toggleFullscreen()} aria-pressed={isFullscreen} aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}><Icon name={isFullscreen ? "minimize" : "maximize"} /></button>
             <button type="button" className="icon-btn" onClick={() => togglePanel("right")} aria-pressed={rightOpen} aria-label={rightOpen ? "Hide inspector" : "Show inspector"} title="Inspector"><Icon name="inspector" /></button>
           </div>
         </header>
@@ -590,6 +610,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
           <div className="banner danger" role="alert">
             <span>Someone saved a newer version of this diagram. Your recent changes are still on screen but not saved.</span>
             <span className="banner-actions">
+              <button type="button" className="btn small-btn" onClick={() => void session.overwrite().catch((e) => notify(e instanceof Error ? e.message : "Could not save.", "error"))}>Keep mine &amp; save</button>
               <button type="button" className="btn small-btn" onClick={() => void saveAsCopy()}>Save mine as a copy</button>
               <button type="button" className="btn small-btn" onClick={async () => { if (await confirm("Reload the latest version? Your unsaved changes will be lost.")) onReload(); }}>Reload latest</button>
             </span>

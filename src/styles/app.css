@@ -6,6 +6,7 @@
 }
 body { overflow: hidden; }
 #root { height: 100vh; }
+html.app-fullscreen, html.app-fullscreen body, html.app-fullscreen #root { width: 100vw; height: 100vh; margin: 0; overflow: hidden; }
 .pad { padding: 16px; }
 .muted { color: var(--void-muted); }
 .small { font-size: 12px; margin: 0; }

@@ -7,6 +7,7 @@ import { Icon, type IconName } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
 import { Spinner } from "../../components/Spinner";
 import { Thumbnail } from "../../components/Thumbnail";
+import { useFullscreen } from "../../components/useFullscreen";
 import { getDiagramType, listDiagramTypes } from "../../diagram-types/registry";
 import type { DocumentSummary, LoadedDocument } from "../../integrations/vdk/store";
 import { READ_ONLY_HINT, useAxiom } from "./context";
@@ -44,6 +45,7 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
   const fileInput = useRef<HTMLInputElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -195,6 +197,7 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
             <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
             <button type="button" className="btn" disabled={!canWrite || busy} title={writeHint} onClick={() => fileInput.current?.click()}>{importing ? <><Spinner size={14} />Importing…</> : <><Icon name="import" size={14} />Import</>}</button>
             <button type="button" className="btn primary" disabled={!canWrite || busy} title={writeHint} onClick={() => setPrompt({ kind: "new" })}><Icon name="plus" size={14} />New diagram</button>
+            <button type="button" className="icon-btn" onClick={() => void toggleFullscreen()} aria-pressed={isFullscreen} aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"} title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}><Icon name={isFullscreen ? "minimize" : "maximize"} /></button>
           </div>
         </header>
 
