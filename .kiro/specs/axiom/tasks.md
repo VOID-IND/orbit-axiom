@@ -46,7 +46,7 @@ Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contra
 ## Milestone 4: Native VOID integration
 
 - [x] 4.1 Element mapping for documents and project-tab hosting (done in 1.3 and 1.15).
-- [x] 4.2 Lifecycle: trash and archive keep published elements and links; permanent delete removes them; copies are not published; storage repair removes orphaned chunks. Uninstall and revocation are Core behaviour (records kept, nodes hidden) and were not retested here.
+- [x] 4.2 Lifecycle: trash hides the diagram, children and links until restore, archive remains visible, permanent delete removes them; copies are not published; storage repair removes orphaned chunks. Uninstall and revocation are Core behaviour (records kept, nodes hidden) and were not retested here.
 - [x] 4.3a Deep link from Lattice to the document (`context.params.record`).
 - [x] 4.3 In-app Lattice links (`host.graph`) for diagrams and published elements, entity publication through the `entities` child collection, task, event, competition and record ports, element deep links. Verified in local Core (`tests/integration/void-core.mjs`, 15 checks).
 - [~] 4.4 Custom relationship predicates in Lattice (G6).

@@ -342,3 +342,60 @@ describe("Lattice publication", () => {
     expect(out.publishError).toMatch(/network/);
   });
 });
+
+describe("library latency and lifecycle", () => {
+  it("uses two writes for a starter, then one indexed chunk query instead of per-chunk calls", async () => {
+    const h = setup();
+    const calls: string[] = [];
+    const {get,query,quota} = h.storage;
+    h.storage.get = (c,id) => { calls.push("get "+c); return get(c,id); };
+    h.storage.query = input => { calls.push("query "+input.collection); return query(input); };
+    h.storage.quota = () => { calls.push("quota"); return quota(); };
+    const created = await h.store.create(chain(3));
+    expect(h.batches).toHaveLength(2);
+    expect(calls).toEqual([]);
+    await h.store.list();
+    calls.length = 0;
+    expect((await h.store.load(created.recordId)).doc).toEqual(created.doc);
+    expect(calls.sort()).toEqual(["get documents","query chunks","query entities"]);
+  });
+
+  it("prevents stale edits in trash and refuses a stale purge after restore", async () => {
+    const h = setup();
+    const {recordId,doc} = await h.store.create(chain(3));
+    await h.store.setState(recordId,"trashed");
+    await expect(h.store.load(recordId)).rejects.toThrow(/Trash/);
+    await expect(h.store.save(recordId,doc)).rejects.toBeInstanceOf(ConflictError);
+    await h.store.setState(recordId,"active");
+    await expect(h.store.delete(recordId,true)).rejects.toBeInstanceOf(ConflictError);
+    expect((await h.store.load(recordId)).doc).toEqual(doc);
+  });
+
+  it("purges a damaged document even if a chunk was already removed", async () => {
+    const h = setup();
+    const {recordId} = await h.store.create(chain(3));
+    await h.store.setState(recordId,"trashed");
+    h.raw.set("chunks",rows(h,"chunks").slice(1));
+    await h.store.delete(recordId,true);
+    expect(await h.store.list()).toEqual([]);
+    expect(rows(h,"chunks")).toEqual([]);
+  });
+
+  it("keeps published children on a failed delete and allows a retry", async () => {
+    const h = setup();
+    const {recordId,doc} = await h.store.create(chain(3));
+    const out = run(doc, Object.keys(doc.entities).map(id => ({op: "entity.update", id, patch: {published:true}})));
+    if (!out.ok) throw new Error("Could not prepare publication");
+    await h.store.save(recordId, out.doc);
+    await h.store.setState(recordId,"trashed");
+    h.failWhen.fn = changes => changes.some(c => c.op==="remove" && c.collection==="documents");
+    await expect(h.store.delete(recordId,true)).rejects.toThrow("network dropped");
+    expect(rows(h,"entities")).toHaveLength(3);
+    expect((await h.store.list())[0]?.state).toBe("trashed");
+    h.failWhen.fn = null;
+    await h.store.delete(recordId,true);
+    expect(await h.store.list()).toEqual([]);
+    expect(rows(h,"entities")).toEqual([]);
+    expect(rows(h,"chunks")).toEqual([]);
+  });
+});

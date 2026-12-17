@@ -27,7 +27,7 @@ export function App() {
   useEffect(() => {
     if (deepLink) setRoute({ name: "doc", id: deepLink });
   }, [deepLink]);
-  const value: AxiomContext = {
+  const value = useMemo<AxiomContext>(() => ({
     store,
     canWrite: app.context.canWrite,
     workspaceId: app.context.workspaceId,
@@ -41,7 +41,7 @@ export function App() {
       set: (slot, value) => app.prefs.set(value as JsonObject, slot),
       clear: (slot) => app.prefs.clear(slot),
     },
-  };
+  }), [app, store, lattice, app.context.canWrite, app.context.workspaceId, app.context.module.type]);
 
   if (app.context.capabilitiesVersion !== 2) {
     return <p className="danger-text pad">AXIOM needs VOID platform API 1.2 or later. Ask a workspace manager to update VOID.</p>;

@@ -179,6 +179,9 @@ export interface StoreDeps {
  * A concurrent save makes that batch fail as a whole. The staged chunks are then removed.
  */
 export class DocumentStore {
+  // Only use list metadata to start parallel reads. Always verify against a fresh index.
+  private hints = new Map<string, string>();
+  private quotaRead?: Promise<Usage>;
   private readonly now: () => string;
   private readonly key: () => string;
 
@@ -223,6 +226,7 @@ export class DocumentStore {
   async list(): Promise<DocumentSummary[]> {
     const out: DocumentSummary[] = [];
     for await (const item of this.all(DOCS)) out.push(this.summarize(item));
+    this.hints = new Map(out.flatMap(d => d.docId ? [[d.id, d.docId] as const] : []));
     return out;
   }
 
@@ -239,20 +243,40 @@ export class DocumentStore {
     return { item, index: parsed.data, revision: item.revision ?? 1 };
   }
 
+  private async readChunks(docId: string) {
+    const values = new Map<string, RecordItem>();
+    for await (const row of this.all(CHUNKS, { doc: docId })) {
+      values.set(row.id, row);
+      if (values.size >= LIMITS.maxChunksPerDocument) break;
+    }
+    return values;
+  }
+
   async load(recordId: string): Promise<LoadedDocument> {
+    const hint = this.hints.get(recordId);
+    const preload = hint && this.readChunks(hint).catch(() => undefined);
+    const publishedHint = hint && this.publishedMap(hint).catch(() => ({}));
     const { index } = await this.readIndex(recordId);
-    const publishedPromise = index.docId ? this.publishedMap(index.docId).catch(() => ({})) : null;
-    const chunks = await Promise.all(
-      index.chunks.map(async (text) => {
-        const ref = parseRef(text);
-        try {
-          return (await this.storage.get(CHUNKS, ref.id)).data as unknown as ChunkDraft;
-        } catch (error) {
-          if (codeOf(error) === "not_found") throw new CorruptDocumentError(`A content chunk (${ref.key}) is missing.`);
-          throw error;
-        }
-      }),
-    );
+    if (index.state === "trashed") throw new Error("This diagram is in Trash. Restore it before opening.");
+    const publishedPromise = index.docId && hint === index.docId ? publishedHint :
+      index.docId && this.publishedMap(index.docId).catch(() => ({}));
+    const rows = hint && hint === index.docId ? await preload :
+      index.docId && index.chunks.length > 1 ? await this.readChunks(index.docId) : undefined;
+    const chunks: ChunkDraft[] = [];
+    // Match exact immutable IDs only. Queries can include newer staged chunks or miss a concurrent save.
+    for (const text of index.chunks) {
+      const ref = parseRef(text);
+      try {
+        const row = (rows && rows.get(ref.id)) || await this.storage.get(CHUNKS, ref.id);
+        const chunk = row.data as unknown as ChunkDraft;
+        if ((index.docId && chunk.doc !== index.docId) || chunk.key !== ref.key || chunk.seq !== ref.seq || chunk.hash !== ref.hash)
+          throw new CorruptDocumentError("Chunk does not match its index.");
+        chunks.push(chunk);
+      } catch (error) {
+        if (codeOf(error) === "not_found") throw new CorruptDocumentError(`A content chunk (${ref.key}) is missing.`);
+        throw error;
+      }
+    }
     const doc = decodeDocument({ index, chunks });
     const published = publishedPromise ? await publishedPromise : await this.publishedMap(doc.id).catch(() => ({}));
     return { recordId, doc, published };
@@ -286,7 +310,7 @@ export class DocumentStore {
   /**
    * Makes the document's `entities` child records match its published entities: creates, renames and removes
    * them. Core deletes a record's Lattice links when it stops being published, so records are only ever removed
-   * for an unpublished or deleted element, never for a lifecycle change such as moving the diagram to the trash.
+   * for an unpublished or deleted element. Trash hides the projection without deleting any links.
    */
   async syncPublished(recordId: string, doc: AxiomDocument): Promise<Record<string, string>> {
     const wanted = Object.values(doc.entities).filter((e) => e.published === true).slice(0, MAX_PUBLISHED);
@@ -315,7 +339,12 @@ export class DocumentStore {
 
   // ── writing ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  async usage(): Promise<Usage> {
+  usage(): Promise<Usage> {
+    if (!this.quotaRead) this.quotaRead = this.readUsage().finally(() => { this.quotaRead = undefined; });
+    return this.quotaRead;
+  }
+
+  private async readUsage(): Promise<Usage> {
     const { used, limits } = await this.storage.quota();
     return { records: used.records, bytes: used.bytes, maxRecords: limits.records, maxBytes: limits.bytes };
   }
@@ -380,7 +409,17 @@ export class DocumentStore {
   /** Best-effort removal of chunks. Anything left behind is found later by `repair`. */
   private async discard(refs: Ref[]): Promise<void> {
     for (const group of this.group(refs.map((r) => ({ op: "remove" as const, collection: CHUNKS, id: r.id, revision: r.rev })))) {
-      await this.run(group).catch(() => undefined);
+      try {
+        await this.run(group);
+      } catch (error) {
+        // A missing record rolls back the entire batch. Isolate it so its siblings still get removed.
+        if (group.length > 1 && (codeOf(error) === "not_found" || /not found/i.test(messageOf(error)))) {
+          const subset = refs.filter(ref => group.some(m => m.op === "remove" && m.id === ref.id));
+          const middle = Math.floor(subset.length / 2);
+          await this.discard(subset.slice(0, middle));
+          await this.discard(subset.slice(middle));
+        }
+      }
     }
   }
 
@@ -414,7 +453,7 @@ export class DocumentStore {
       schemaVersion: doc.schemaVersion,
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
-      ...(base?.trashedAt ? { trashedAt: base.trashedAt } : {}),
+      ...(base?.state === "trashed" ? { trashedAt: base.trashedAt ?? this.now() } : {}),
       stats,
       ...(thumbnail ? { thumbnail } : {}),
       chunks: chunks.map(formatRef),
@@ -427,7 +466,8 @@ export class DocumentStore {
   async create(doc: AxiomDocument, options: { state?: DocumentState } = {}): Promise<LoadedDocument> {
     const saved: AxiomDocument = { ...doc, revision: 1, updatedAt: this.now() };
     const { chunks: drafts, index: fields } = encodeDocument(saved);
-    await this.assertRoom(drafts.length + 1, drafts.reduce((sum, c) => sum + canonicalSize(c), 0) + 4096);
+    // The host enforces quota on every write. Preflight large imports before staging.
+    if (drafts.length > 8 || this.quotaRead) await this.assertRoom(drafts.length + 1, drafts.reduce((sum, c) => sum + canonicalSize(c), 0) + 4096);
     const staged = await this.stage(drafts);
     try {
       const record = this.indexFor(saved, options.state ? { state: options.state } : undefined, staged, fields.stats);
@@ -451,13 +491,14 @@ export class DocumentStore {
    */
   async save(recordId: string, doc: AxiomDocument, note?: SaveNote): Promise<LoadedDocument> {
     const { index: before, revision } = await this.readIndex(recordId);
+    if (before.state === "trashed") throw new ConflictError("This diagram is in Trash. Restore it or save a copy.");
     if (before.rev !== doc.revision) throw new ConflictError();
     const next: AxiomDocument = { ...doc, revision: doc.revision + 1, updatedAt: this.now() };
     const { chunks: drafts, index: fields } = encodeDocument(next);
     const { kept, toWrite, stale } = this.plan(drafts, before.chunks.map(parseRef));
     const added = toWrite.reduce((sum, c) => sum + canonicalSize(c), 0);
     // Replaced chunks are freed only after the swap, so the staged chunks must fit next to them.
-    await this.assertRoom(toWrite.length, added);
+    if (toWrite.length > 8) await this.assertRoom(toWrite.length, added);
     const staged = await this.stage(toWrite);
     const refs = [...kept, ...staged];
     const swap: Mutation = { op: "replace", collection: DOCS, id: recordId, revision, data: this.indexFor(next, before, refs, fields.stats) as unknown as JsonObject };
@@ -476,10 +517,11 @@ export class DocumentStore {
       throw error;
     }
     if (fits < removals.length) await this.discard(stale.slice(fits));
-    if (log) await this.trimHistory(next.id).catch(() => undefined);
+    const trim = log && this.trimHistory(next.id).catch(() => undefined);
     // Publication follows the saved document. A failure here leaves the save intact and is reported.
     try {
-      return { recordId, doc: next, published: await this.syncPublished(recordId, next) };
+      const [published] = await Promise.all([this.syncPublished(recordId, next), trim]);
+      return { recordId, doc: next, published };
     } catch (error) {
       return { recordId, doc: next, publishError: messageOf(error) };
     }
@@ -583,7 +625,7 @@ export class DocumentStore {
     });
   }
 
-  /** Lifecycle changes leave published elements and their Lattice links in place. Deleting removes them. */
+  /** Lattice hides trashed parents and children until restore. Their links keep the same IDs. */
   setState(recordId: string, state: DocumentState) {
     return this.updateIndex(recordId, (i) => {
       const { trashedAt: _old, ...rest } = i;
@@ -608,37 +650,55 @@ export class DocumentStore {
   }
 
   /** Removes the document permanently. The index goes first, atomically with as many chunks as fit. */
-  async delete(recordId: string): Promise<void> {
+  async delete(recordId: string, requireTrash = false): Promise<void> {
     let chunks: Ref[] = [];
     let revision: number;
     let docId: string | undefined;
     try {
       const read = await this.readIndex(recordId);
-      chunks = read.index.chunks.map(parseRef);
+      if (requireTrash && read.index.state !== "trashed") throw new ConflictError("This diagram was restored. Refresh and try again.");
+      // A damaged reference should not prevent purging an otherwise valid trash entry.
+      chunks = read.index.chunks.flatMap(text => {
+        try {
+          const ref = parseRef(text);
+          return Number.isSafeInteger(ref.rev) && ref.rev > 0 ? [ref] : [];
+        } catch { return []; }
+      });
       revision = read.revision;
       docId = read.index.docId;
     } catch (error) {
-      if (!(error instanceof CorruptDocumentError)) throw error;
+      if (error instanceof NotFoundError) return;
+      if (requireTrash || !(error instanceof CorruptDocumentError)) throw error;
       revision = (await this.storage.get(DOCS, recordId)).revision ?? 1;
     }
-    // Core removes child records with their parent. Removing them first keeps other hosts consistent too.
-    if (docId) {
-      const children = await this.entityRecords(docId).catch(() => []);
-      for (const group of this.group(children.map((r) => ({ op: "remove" as const, collection: ENTITIES, id: r.id, revision: r.revision ?? 1 })))) await this.run(group);
-    }
-    const removals: Mutation[] = chunks.map((r) => ({ op: "remove", collection: CHUNKS, id: r.id, revision: r.rev }));
-    const inline = Math.min(BATCH_CHANGES - 1, removals.length);
+    // Commit the revision-guarded parent removal before any cleanup outside the transaction.
+    // Core cascades published children. Hosts without cascade may still return them afterwards.
+    const parent: Mutation = { op: "remove", collection: DOCS, id: recordId, revision };
+    const inline = chunks.slice(0, BATCH_CHANGES - 1);
     try {
-      await this.run([{ op: "remove", collection: DOCS, id: recordId, revision }, ...removals.slice(0, inline)]);
+      await this.run([parent, ...inline.map(r => ({ op: "remove" as const, collection: CHUNKS, id: r.id, revision: r.rev }))]);
     } catch (error) {
       if (isConflict(error)) throw new ConflictError("This document changed elsewhere. Refresh and try again.");
-      throw error;
+      if (codeOf(error) !== "not_found" && !/not found/i.test(messageOf(error))) throw error;
+      // A missing chunk must not make damaged documents impossible to purge.
+      const current = await this.readIndex(recordId).catch(e => {
+        if (e instanceof NotFoundError) return null;
+        throw e;
+      });
+      if (!current) return;
+      if (current.revision !== revision) throw new ConflictError();
+      await this.run([parent]);
+      inline.length = 0;
     }
-    if (inline < chunks.length) await this.discard(chunks.slice(inline));
-    if (docId) {
-      const logs = await this.historyRows(docId).catch(() => []);
-      for (const group of this.group(logs.map((r) => ({ op: "remove" as const, collection: HISTORY, id: r.id, revision: r.revision ?? 1 })))) await this.run(group).catch(() => undefined);
-    }
+    this.hints.delete(recordId);
+    const cleanup = async (collection: string) => {
+      if (!docId) return;
+      const rows = collection === HISTORY ? await this.historyRows(docId) : await this.entityRecords(docId);
+      const changes = rows.filter(r => collection !== ENTITIES || r.data.parentId === recordId)
+        .map(r => ({ op: "remove" as const, collection, id: r.id, revision: r.revision ?? 1 }));
+      for (const group of this.group(changes)) await this.run(group);
+    };
+    await Promise.allSettled([this.discard(chunks.slice(inline.length)), cleanup(HISTORY), cleanup(ENTITIES)]);
   }
 
   /** Deletes chunk records that no index references. Recent chunks are spared, because a save may still be in flight. */

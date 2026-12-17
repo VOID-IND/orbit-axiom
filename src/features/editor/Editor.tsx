@@ -311,8 +311,14 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
   }, [session, selection, pageId, operations]);
 
   const remove = useCallback(() => {
-    if (apply(deleteSelection(session.document, selection), "Delete")) setSelectionState(EMPTY_SELECTION);
-  }, [session, selection, apply]);
+    if (!canWrite) return;
+    const commands = deleteSelection(session.document, selection);
+    if (!commands.length) {
+      if (selection.nodes.length || selection.edges.length) notify("Unlock the selection or its layer before deleting.", "info");
+      return;
+    }
+    if (apply(commands, "Delete")) setSelectionState(EMPTY_SELECTION);
+  }, [session, selection, apply, notify, canWrite]);
 
   const selectAll = useCallback(() => {
     const d = session.document;
@@ -546,6 +552,10 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
           <span className="save-state" role="status" aria-live="polite" data-status={snap.save}>{SAVE_TEXT[snap.save]}</span>
           {snap.save === "error" && <button type="button" className="btn small-btn" onClick={() => void session.save()}>Retry</button>}
           <div className="head-actions">
+            {selected > 0 && canWrite && <button type="button" className="btn danger selection-delete" onClick={remove}
+              aria-label="Delete selection" title="Delete selection (Delete or Backspace)">
+              <Icon name="trash" /><span className="hide-narrow">Delete</span>
+            </button>}
             <button type="button" className="icon-btn" disabled={!snap.canUndo || !canWrite} onClick={() => session.undo()} aria-label={snap.undoLabel ? `Undo ${snap.undoLabel}` : "Undo"} title={`Undo (${MOD}Z)`}><Icon name="undo" /></button>
             <button type="button" className="icon-btn" disabled={!snap.canRedo || !canWrite} onClick={() => session.redo()} aria-label={snap.redoLabel ? `Redo ${snap.redoLabel}` : "Redo"} title={`Redo (⇧${MOD}Z)`}><Icon name="redo" /></button>
             <Menu label="Auto layout" align="end" trigger={<><Icon name="layout" size={14} /><span className="hide-narrow">{busy ? "Laying out…" : "Layout"}</span></>}

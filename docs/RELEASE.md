@@ -1,4 +1,4 @@
-# AXIOM 0.4.0 verification and release guide
+# AXIOM 0.4.2 verification and release guide
 
 ## Try the editor
 
@@ -10,6 +10,7 @@ flowchart LR
 A[Cart] -->|checkout| B[Payment]
 ```
 
+Select an unlocked item and choose **Delete** in the editor toolbar. Undo restores it.
 Select a connection and drag its plus handle. With a keyboard, focus the edge and press Enter,
 then focus the plus and press Enter. Arrow keys nudge a bend, Shift moves ten units, Delete removes it.
 Use a chart's inspector to filter categories, sort or aggregate. Source rows stay intact. Keep native JSON as
@@ -62,7 +63,7 @@ XML uses an inert parser and extracts supported fields only. External data and s
 The graph adapters limit imports to 250 nodes and links combined. Keep XLSX outside this release to avoid
 introducing archive expansion and workbook parsing into the frame.
 
-Local candidate results were 256 passing unit and storage tests, 28 Chrome checks and 16 disposable Core
+Local candidate results were 260 passing unit and storage tests, 30 Chrome checks and 18 disposable Core
 checks. The Core run used a fresh local PostgreSQL database. It installed the app from Market, queried it after
 leaving the editor, rejected a chunk query and a stale revision, then checked Lattice publication, linking,
 reload, trash and permanent deletion. The test used the Core REST invoker. A separate MCP client is still pending.
@@ -79,7 +80,7 @@ high contrast, touch handles and reduced motion on target devices.
       in both shells and VOID_CANVAS_PG_PORT for the fixture. Keep these ports dedicated to the test.
 - [ ] Commit the generated app directory alongside its sources. Pack from the exact linked repository commit,
       record SHA-256, submit the package and compare the reviewed digest in VOID Control.
-- [ ] Test both clean install and upgrade from 0.3.0. Inspect consent and ensure cancellation keeps old access.
+- [ ] Test both clean install and upgrade from 0.4.1. Inspect consent and ensure cancellation keeps old access.
 - [ ] With an authenticated MCP client verify workspace and project reads, foreign scope denial, stale pins,
       disabled tools and revocation. Confirm no tool can write. Check the audit trail.
 - [ ] Verify host prompts for approved and declined downloads, reopen saved files and run the accessibility checks.

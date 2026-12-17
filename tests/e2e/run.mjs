@@ -58,6 +58,7 @@ try {
     void scope;
   };
   const clickMenuItem = async (cardTitle, item) => {
+    await until('!document.querySelector("[aria-busy=true]")', "previous changes to settle");
     const f = await frame();
     await f.evaluate(`(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === ${JSON.stringify(`Actions for ${cardTitle}`)}).click())()`);
     await until(`(() => [...document.querySelectorAll("[role=menuitem]")].some((b) => b.textContent.trim() === ${JSON.stringify(item)}))()`, `menu item ${item}`);
@@ -169,7 +170,7 @@ try {
 
   await f3.click(`.react-flow__node[data-id="${cacheId}"]`);
   await until(`!!document.querySelector('.react-flow__node.selected[data-id="${cacheId}"]')`, "the selected node");
-  await page.keyboard.press("Delete");
+  await clickButton("Delete selection");
   await until(`${nodeCount} === 3 && ${edgeCount} === 2`, "the deletion of the node and its relationships");
   await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
   await until(`${nodeCount} === 4 && ${edgeCount} === 3`, "undo of the deletion");
@@ -258,6 +259,7 @@ try {
   await until(`!!document.querySelector("[role=dialog]")`, "the confirmation");
   await clickButton("Delete permanently");
   await until(`document.body.innerText.includes("The trash is empty")`, "the deletion");
+  for (let i = 0; i < 50 && !(await inspector()).includes("documents · 1"); i++) await sleep(100);
   const afterDelete = await inspector();
   if (!afterDelete.includes("documents · 1")) throw new Error("The deleted document's index record is still stored.");
   pass("permanent delete asks for confirmation and removes the index and its chunks");
@@ -316,6 +318,12 @@ try {
   await page.screenshot({ path: join(SHOTS, "06-sequence.png") });
   await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
   await until(`document.querySelectorAll(".seq-msg .seq-label")[1]?.textContent.includes("POST /orders")`, "undo of the reorder");
+  await (await frame()).evaluate(() => document.querySelector(".seq-msg .seq-hit").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await clickButton("Delete selection");
+  await until('document.querySelectorAll(".seq-msg").length === 8', "toolbar deletion");
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  await until('document.querySelectorAll(".seq-msg").length === 9', "undo toolbar deletion");
+  pass("toolbar deletes and restores sequence messages");
   pass("sequence: lifelines, ordered messages and fragments render; reordering is one undoable step");
   await clickButton("Back to diagrams");
 
@@ -345,6 +353,12 @@ try {
   await clickButton("Save");
   await until(`!document.querySelector(".ds-table") && [...document.querySelectorAll(".ax-chart-bar title")].some((t) => t.textContent === "Revenue, Jan: 90")`, "the edited value on the chart");
   await page.screenshot({ path: join(SHOTS, "08-charts.png") });
+  await (await frame()).click(".ax-chart-title");
+  await clickButton("Delete selection");
+  await until('document.querySelectorAll(".ax-chart-node").length === 1', "toolbar deletion");
+  await page.keyboard.down("Control"); await page.keyboard.press("z"); await page.keyboard.up("Control");
+  await until('document.querySelectorAll(".ax-chart-node").length === 2', "undo toolbar deletion");
+  pass("toolbar deletes and restores charts");
   pass("charts: bar and line charts and key figures render; editing data updates every chart");
   await menuItems("Export");
   await (await frame()).evaluate(()=>[...document.querySelectorAll("[role=menuitem]")].find(b=>b.textContent.startsWith("PNG")).click());

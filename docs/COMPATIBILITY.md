@@ -1,6 +1,6 @@
 # AXIOM feature and format compatibility
 
-AXIOM version 0.4.0 local candidate. Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
+AXIOM version 0.4.2 local candidate. Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
 planned or blocked and is not shown as working in the app.
 
 Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
@@ -39,6 +39,7 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Groups, locking, layers, z-order, align and distribute | Works |
 | Copy, cut, paste and duplicate inside AXIOM | Works |
 | Copy and paste between browser tabs or other apps | Not supported (the sandbox has no clipboard read access) |
+| Selection toolbar deletion for graph elements, sequence messages and charts, with undo | Works |
 | Undo and redo, autosave, save status, conflict banner | Works |
 | Auto layout: layered, tree, radial, circular, force, grid; whole page or selection | Works |
 | Command palette, jump to element, shortcuts dialog, right-click menus | Works |
@@ -76,7 +77,7 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Publishing selected elements to Lattice as `orbit.axiom.element` nodes, renamed with the element | Works (tested in Core), up to 200 per diagram |
 | Links to tasks, calendar events, competitions and app records | Works (tested with a task and an app record) |
 | Lattice element links open the diagram with that element selected | Works (tested in Core) |
-| Trash and archive keep published elements and their links; permanent delete removes them | Works (tested in Core) |
+| Trash hides diagrams, children and links in updated Core. Restore reveals them with the same IDs. Archive stays visible. Permanent delete removes them | Works (tested in Core) |
 | Custom relationship predicates in Lattice | Blocked (G6) |
 | MCP read access | Four tools discovered through Core. Workspace query, chunk get, denied chunk query and stale revision tested with the app closed. External MCP client and project invocation pending |
 | MCP editing through AXIOM's rules | Blocked (G1) |

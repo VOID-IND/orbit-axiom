@@ -37,7 +37,7 @@ type Prompt =
 
 export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial?: LoadedDocument) => void }) {
   const { store, canWrite, surface, notify, workspaceId } = useAxiom();
-  const { docs, usage, loading, error, refresh } = useDocuments();
+  const { docs, usage, loading, error, refresh, mutate } = useDocuments();
   const [view, setView] = useState<ViewId>("all");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState<SortKey>("updated");
@@ -71,7 +71,7 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
     setBusy(true);
     try {
       const result = await work();
-      if (!skipRefresh) await refresh();
+      if (!skipRefresh) void refresh();
       return result;
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : `${label} failed.`, "error");
@@ -121,10 +121,10 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
   }
 
   function actionsFor(doc: DocumentSummary): MenuItem[] {
-    const write = !canWrite;
+    const write = !canWrite || busy;
     if (doc.state === "trashed") {
       return [
-        { label: "Restore", icon: "restore", disabled: write, onSelect: () => void run("Restore", () => store.setState(doc.id, "active")) },
+        { label: "Restore", icon: "restore", disabled: write, onSelect: () => void run("Restore", () => mutate(doc, "active", () => store.setState(doc.id, "active")), true) },
         { label: "Delete permanently", icon: "trash", danger: true, disabled: write, separatorBefore: true, onSelect: () => setPrompt({ kind: "delete", doc }) },
       ];
     }
@@ -136,9 +136,9 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
       { label: "Edit tags", icon: "tag", disabled: write, onSelect: () => setPrompt({ kind: "tags", doc }) },
       { label: "Duplicate", icon: "copy", disabled: write, onSelect: () => void run("Duplicate", async () => { const copy = await store.duplicate(doc.id); notify(`Created "${copy.doc.title}".`, "success"); }) },
       doc.state === "archived"
-        ? { label: "Restore from archive", icon: "restore", disabled: write, separatorBefore: true, onSelect: () => void run("Restore", () => store.setState(doc.id, "active")) }
-        : { label: "Archive", icon: "archive", disabled: write, separatorBefore: true, onSelect: () => void run("Archive", () => store.setState(doc.id, "archived")) },
-      { label: "Move to trash", icon: "trash", danger: true, disabled: write, onSelect: () => void run("Trash", () => store.setState(doc.id, "trashed")) },
+        ? { label: "Restore from archive", icon: "restore", disabled: write, separatorBefore: true, onSelect: () => void run("Restore", () => mutate(doc, "active", () => store.setState(doc.id, "active")), true) }
+        : { label: "Archive", icon: "archive", disabled: write, separatorBefore: true, onSelect: () => void run("Archive", () => mutate(doc, "archived", () => store.setState(doc.id, "archived")), true) },
+      { label: "Move to trash", icon: "trash", danger: true, disabled: write, onSelect: () => void run("Trash", () => mutate(doc, "trashed", () => store.setState(doc.id, "trashed")), true) },
     ];
   }
 
@@ -187,9 +187,10 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
         </div>
       </nav>
 
-      <main className="main" id="main">
+      <main aria-busy={busy} className="main" id="main">
         <header className="toolbar">
           <h1 className="page-title">{title}</h1>
+          {busy && !prompt && <span className="muted small" role="status">Saving changes…</span>}
           <div className="toolbar-actions">
             <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
             <button type="button" className="btn" disabled={!canWrite || busy} title={writeHint} onClick={() => fileInput.current?.click()}>{importing ? <><Spinner size={14} />Importing…</> : <><Icon name="import" size={14} />Import</>}</button>
@@ -298,13 +299,17 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial
       )}
       {prompt?.kind === "delete" && (
         <ConfirmDialog title="Delete permanently?" confirm="Delete permanently" busy={busy} onClose={() => setPrompt(null)}
-          onConfirm={async () => { if (await run("Delete", () => store.delete(prompt.doc.id).then(() => true))) setPrompt(null); }}>
+          onConfirm={async () => { setPrompt(null);
+            await run("Delete", () => mutate(prompt.doc, "deleted", () => store.delete(prompt.doc.id, true)), true); }}>
           "{prompt.doc.title}" and all of its content will be removed. This cannot be undone.
         </ConfirmDialog>
       )}
       {prompt?.kind === "empty-trash" && (
         <ConfirmDialog title="Empty the trash?" confirm={`Delete ${prompt.docs.length} diagram${prompt.docs.length === 1 ? "" : "s"}`} busy={busy} onClose={() => setPrompt(null)}
-          onConfirm={async () => { if (await run("Empty trash", async () => { for (const d of prompt.docs) await store.delete(d.id); return true; })) setPrompt(null); }}>
+          onConfirm={async () => { setPrompt(null);
+            await run("Empty trash", async () => {
+              for (const doc of prompt.docs) await mutate(doc, "deleted", () => store.delete(doc.id, true));
+            }, true); }}>
           {prompt.docs.length} diagram{prompt.docs.length === 1 ? "" : "s"} will be removed permanently. This cannot be undone.
         </ConfirmDialog>
       )}

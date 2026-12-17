@@ -18,13 +18,19 @@ const kindOf = (id: string) => id.slice(0, 3);
  */
 export function deleteSelection(doc: AxiomDocument, sel: Selection): unknown[] {
   const commands: unknown[] = [];
+  const locked = new Set(doc.layers.filter(l => l.locked).map(l => l.id));
+  const editable = new Set(sel.nodes.filter(id => {
+    const item = doc.placements[id] ?? doc.annotations[id] ?? doc.charts[id];
+    return item ? !locked.has(item.layerId) && !("locked" in item && item.locked) : !doc.groups[id]?.locked;
+  }));
+  const edges = new Set(sel.edges.filter(id => !locked.has(doc.routes[id]?.layerId ?? "")));
   const removedEntities = new Set<string>();
-  for (const id of sel.nodes) {
+  for (const id of editable) {
     const kind = kindOf(id);
     if (kind === "plc") {
       const p = doc.placements[id];
       if (!p || p.locked) continue;
-      const others = Object.values(doc.placements).filter((o) => o.entityId === p.entityId && o.id !== id && !sel.nodes.includes(o.id));
+      const others = Object.values(doc.placements).filter((o) => o.entityId === p.entityId && o.id !== id && !editable.has(o.id));
       if (others.length === 0) {
         if (!removedEntities.has(p.entityId)) commands.push({ op: "entity.delete", id: p.entityId, cascade: true });
         removedEntities.add(p.entityId);
@@ -34,12 +40,12 @@ export function deleteSelection(doc: AxiomDocument, sel: Selection): unknown[] {
     else if (kind === "grp" && doc.groups[id] && !doc.groups[id]!.locked) commands.push({ op: "group.delete", id });
   }
   const removedRels = new Set<string>();
-  for (const id of sel.edges) {
+  for (const id of edges) {
     const r = doc.routes[id];
     if (!r) continue;
     const rel = doc.relationships[r.relationshipId];
     if (!rel || removedEntities.has(rel.source.entityId) || removedEntities.has(rel.target.entityId)) continue;
-    const otherRoutes = Object.values(doc.routes).filter((o) => o.relationshipId === r.relationshipId && o.id !== id && !sel.edges.includes(o.id));
+    const otherRoutes = Object.values(doc.routes).filter((o) => o.relationshipId === r.relationshipId && o.id !== id && !edges.has(o.id));
     if (otherRoutes.length === 0) {
       if (!removedRels.has(rel.id)) commands.push({ op: "relationship.delete", id: rel.id });
       removedRels.add(rel.id);

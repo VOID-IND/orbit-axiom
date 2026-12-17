@@ -85,8 +85,10 @@ f = await appFrame(has("Start from"), "new dialog");
 await f.click("#new-diagram input", { clickCount: 3 });
 await f.type("#new-diagram input", "Core integration map");
 await f.select("#new-diagram label:nth-of-type(3) select", "starter-graph");
+const createStart = performance.now();
 await f.click("button[form=new-diagram]");
 f = await appFrame(() => document.querySelectorAll(".react-flow__node").length === 3 && document.querySelector(".save-state")?.textContent === "Saved", "the editor");
+console.log("Local create to editor (ms)", Math.round(performance.now() - createStart));
 ok("created a diagram from a template; it opens in the editor, saved through Core storage");
 
 // Exercise the same pinned action runtime that backs MCP while the app is closed.
@@ -111,8 +113,11 @@ if ((await invoke("workspace-documents",query,{installation_revision:installatio
 ok("Core refuses undeclared operations and stale installation pins");
 await page.goto(appUrl, {waitUntil:"domcontentloaded"});
 f = await appFrame(has("Core integration map"),"the saved diagram");
+const reopenStart = performance.now();
 if (!await f.$(".react-flow__node")) await clickIn(f,"Open Core integration map");
 f = await appFrame(()=>document.querySelectorAll(".react-flow__node").length===3,"reopened diagram");
+
+console.log("Local reopen to editor (ms)", Math.round(performance.now() - reopenStart));
 
 // Publish one element from the inspector. It becomes an orbit.axiom.element child node in Lattice.
 const nodeIdByLabel = (frame, label) => frame.evaluate((l) => [...document.querySelectorAll(".react-flow__node")].find((n) => n.querySelector(".ax-label")?.textContent === l)?.dataset.id, label);
@@ -179,16 +184,34 @@ await page.reload({ waitUntil: "domcontentloaded" });
 f = await appFrame(() => document.querySelector(".insp-title")?.textContent === "Payment service" && !!document.querySelector(".lattice-links"), "the element after reload");
 ok("publication and links survive a reload");
 
-// Trash keeps published elements and their links: Core would delete links of a record that stops being published.
+// Hide the projection without destroying links. Confirm restoration before purging.
 await page.goto(appUrl, { waitUntil: "domcontentloaded" });
 f = await appFrame(has("Core integration map"), "the manager");
 await f.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Actions for Core integration map").click());
 await appFrame(() => [...document.querySelectorAll("[role=menuitem]")].some((b) => b.textContent.trim() === "Move to trash"), "the card menu");
 await f.evaluate(() => [...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.trim() === "Move to trash").click());
 await appFrame(() => ![...document.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "Actions for Core integration map"), "the diagram to leave the list");
-const trashed = await lattice();
-if (!trashed.nodes.some((n) => n.id === published.element.id) || !trashed.edges.some((e) => e.source === published.element.id && e.target === task.id)) throw new Error("Trash removed the element or its task link from Lattice.");
-ok("moving a diagram to the trash keeps its published elements and their links");
+const hidden = async () => {
+  const g = await lattice();
+  const ids = [published.diagram.id, published.element.id];
+  return !g.nodes.some(n => ids.includes(n.id)) && !g.edges.some(e => ids.includes(e.source) || ids.includes(e.target));
+};
+await until(hidden, "trash to hide parent, child and incident links");
+ok("trash hides diagrams and published elements from Lattice");
+const choose = async label => {
+  await appFrame(() => !document.querySelector("[aria-busy=true]"), "previous change");
+  await clickIn(f, "Actions for Core integration map");
+  await appFrame(() => !!document.querySelector("[role=menuitem]"), "card menu");
+  await clickIn(f, label);
+};
+await clickIn(f, "Trash");
+await choose("Restore");
+await until(async () => (await lattice()).edges.some(e => e.source === published.element.id && e.target === task.id), "restored task link");
+ok("restore preserves element identity and task links");
+await clickIn(f, "All diagrams");
+await choose("Move to trash");
+await until(hidden, "second trash");
+await appFrame(() => !document.querySelector("[aria-busy=true]"), "trash commit");
 
 // Permanent delete removes the diagram, its published elements and their links.
 await clickIn(f, "Trash");
@@ -198,6 +221,12 @@ await appFrame(() => [...document.querySelectorAll("[role=menuitem]")].some((b) 
 await f.evaluate(() => [...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.trim() === "Delete permanently").click());
 await appFrame(() => !!document.querySelector("[role=dialog]"), "the delete confirmation");
 await f.evaluate(() => [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Delete permanently").click());
+await appFrame(() => document.body.innerText.includes("The trash is empty") && !document.querySelector("[aria-busy=true]"), "purge commit");
+await page.reload({waitUntil:"domcontentloaded"});
+f = await appFrame(has("No diagrams yet"), "empty manager after purge");
+await clickIn(f,"Trash");
+await appFrame(has("The trash is empty"), "empty trash after reload");
+ok("permanent deletion survives a host reload");
 const after = await until(async () => { const g = await lattice(); return g.nodes.some((n) => n.type?.startsWith("orbit.axiom")) ? null : g; }, "the diagram and element to leave Lattice");
 if (after.edges.some((e) => e.source === published.element.id || e.target === published.element.id)) throw new Error("Links of the deleted element remain.");
 ok("deleting a diagram permanently removes it, its published elements and their links from Lattice");

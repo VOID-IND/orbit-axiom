@@ -9,6 +9,7 @@ export interface DocumentsState {
   loading: boolean;
   error: string;
   refresh: () => Promise<void>;
+  mutate: (doc: DocumentSummary, state: DocumentSummary["state"] | "deleted", work: () => Promise<unknown>) => Promise<void>;
 }
 
 /** Loads the document index and refreshes it when VOID reports changes made elsewhere. */
@@ -22,7 +23,9 @@ export function useDocuments(): DocumentsState {
   const alive = useRef(true);
   const sequence = useRef(0);
 
+  const pending = useRef(new Set<string>());
   const refresh = useCallback(async () => {
+    if (pending.current.size) return;
     const mine = ++sequence.current;
     try {
       const list = await store.list();
@@ -39,12 +42,33 @@ export function useDocuments(): DocumentsState {
     }
   }, [store]);
 
+  const mutate: DocumentsState["mutate"] = async (doc, state, work) => {
+    if (pending.current.has(doc.id)) return;
+    pending.current.add(doc.id);
+    ++sequence.current;
+    setDocs(list => state === "deleted" ? list.filter(d => d.id !== doc.id)
+      : list.map(d => d.id === doc.id ? { ...d, state } : d));
+    try {
+      await work();
+    } catch (err) {
+      setDocs(list => [...list.filter(d => d.id !== doc.id), doc]);
+      throw err;
+    } finally {
+      pending.current.delete(doc.id);
+      if (alive.current) void refresh();
+    }
+  };
+
   useEffect(() => {
     alive.current = true;
     void refresh();
-    const off = [app.on("records-changed", () => void refresh()), app.on("visibility", ({ visible }) => { if (visible) void refresh(); })];
-    return () => { alive.current = false; off.forEach((fn) => fn()); };
+    let timer: ReturnType<typeof setTimeout>;
+    const off = [app.on("records-changed", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void refresh(), 250);
+    }), app.on("visibility", ({ visible }) => { if (visible) void refresh(); })];
+    return () => { alive.current = false; clearTimeout(timer); ++sequence.current; off.forEach((fn) => fn()); };
   }, [app, refresh]);
 
-  return { docs, usage, loading, error, refresh };
+  return { docs, usage, loading, error, refresh, mutate };
 }
