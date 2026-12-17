@@ -5,9 +5,10 @@ import { randomIdGen } from "../../core/schema/ids";
 import { ImportError, importNative } from "../../core/storage/native";
 import { Icon, type IconName } from "../../components/Icon";
 import { Menu, type MenuItem } from "../../components/Menu";
+import { Spinner } from "../../components/Spinner";
 import { Thumbnail } from "../../components/Thumbnail";
 import { getDiagramType, listDiagramTypes } from "../../diagram-types/registry";
-import type { DocumentSummary } from "../../integrations/vdk/store";
+import type { DocumentSummary, LoadedDocument } from "../../integrations/vdk/store";
 import { READ_ONLY_HINT, useAxiom } from "./context";
 import { Dialog } from "../../components/Dialog";
 import {
@@ -34,7 +35,7 @@ type Prompt =
   | { kind: "delete"; doc: DocumentSummary }
   | { kind: "empty-trash"; docs: DocumentSummary[] };
 
-export function DocumentManager({ onOpen }: { onOpen: (recordId: string) => void }) {
+export function DocumentManager({ onOpen }: { onOpen: (recordId: string, initial?: LoadedDocument) => void }) {
   const { store, canWrite, surface, notify, workspaceId } = useAxiom();
   const { docs, usage, loading, error, refresh } = useDocuments();
   const [view, setView] = useState<ViewId>("all");
@@ -42,6 +43,7 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string) => void
   const [sort, setSort] = useState<SortKey>("updated");
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const search = useRef<HTMLInputElement>(null);
 
@@ -65,11 +67,11 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string) => void
   const types = listDiagramTypes();
   const writeHint = canWrite ? undefined : READ_ONLY_HINT;
 
-  async function run<T>(label: string, work: () => Promise<T>): Promise<T | undefined> {
+  async function run<T>(label: string, work: () => Promise<T>, skipRefresh = false): Promise<T | undefined> {
     setBusy(true);
     try {
       const result = await work();
-      await refresh();
+      if (!skipRefresh) await refresh();
       return result;
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : `${label} failed.`, "error");
@@ -91,27 +93,30 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string) => void
       if (!built.ok) return notify(`The template failed: ${built.errors[0]?.message ?? "unknown error"}`, "error");
       doc = built.doc;
     }
-    const created = await run("Create", () => store.create(doc));
+    const created = await run("Create", () => store.create(doc), true);
     if (created) {
       setPrompt(null);
-      onOpen(created.recordId);
+      onOpen(created.recordId, created);
     }
   }
 
   async function importFile(file: File) {
+    setImporting(true);
     try {
       const source = importNative(await file.text(), { workspaceId });
       // Publication is a workspace decision, never a permission inherited from a file.
       const entities = Object.fromEntries(Object.entries(source.entities).map(([id, {published: _published, ...entity}]) => [id,entity]));
       const doc = { ...source, entities };
-      const created = await run("Import", () => store.create(doc));
+      const created = await run("Import", () => store.create(doc), true);
       if (created) {
         notify(`Imported "${doc.title}".`, "success");
-        onOpen(created.recordId);
+        onOpen(created.recordId, created);
       }
     } catch (reason) {
       const detail = reason instanceof ImportError && reason.detail?.length ? ` ${reason.detail[0]}` : "";
       notify(`${reason instanceof Error ? reason.message : "Import failed."}${detail}`, "error");
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -187,7 +192,7 @@ export function DocumentManager({ onOpen }: { onOpen: (recordId: string) => void
           <h1 className="page-title">{title}</h1>
           <div className="toolbar-actions">
             <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
-            <button type="button" className="btn" disabled={!canWrite || busy} title={writeHint} onClick={() => fileInput.current?.click()}><Icon name="import" size={14} />Import</button>
+            <button type="button" className="btn" disabled={!canWrite || busy} title={writeHint} onClick={() => fileInput.current?.click()}>{importing ? <><Spinner size={14} />Importing…</> : <><Icon name="import" size={14} />Import</>}</button>
             <button type="button" className="btn primary" disabled={!canWrite || busy} title={writeHint} onClick={() => setPrompt({ kind: "new" })}><Icon name="plus" size={14} />New diagram</button>
           </div>
         </header>
@@ -374,8 +379,8 @@ function NewDialog({ types, preset, busy, onClose, onCreate }: {
   const valid = title.trim().length > 0 && title.length <= 120 && Boolean(type?.templates.some((t) => t.id === templateId));
   return (
     <Dialog title="New diagram" onClose={onClose}
-      actions={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="new-diagram" className="btn primary" disabled={!valid || busy}>Create</button></>}>
-      <form id="new-diagram" className="form" onSubmit={(e) => { e.preventDefault(); if (valid) onCreate(title.trim(), typeId, templateId); }}>
+      actions={<><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" form="new-diagram" className="btn primary" disabled={!valid || busy}>{busy ? <><Spinner size={14} />Creating…</> : "Create"}</button></>}>
+      <form id="new-diagram" className="form" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) onCreate(title.trim(), typeId, templateId); }}>
         <label className="label">Name<input data-autofocus className="input" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} onFocus={(e) => e.target.select()} /></label>
         <label className="label">Type
           <select className="input" value={typeId} onChange={(e) => { setTypeId(e.target.value); setTemplateId(types.find((t) => t.id === e.target.value)?.templates[0]?.id ?? ""); }}>
@@ -401,8 +406,8 @@ function TextDialog({ title, label, hint, initial, maxLength, allowEmpty, busy, 
   const valid = allowEmpty || value.trim().length > 0;
   return (
     <Dialog title={title} onClose={onClose}
-      actions={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="submit" form="text-dialog" className="btn primary" disabled={!valid || busy}>Save</button></>}>
-      <form id="text-dialog" className="form" onSubmit={(e) => { e.preventDefault(); if (valid) onSubmit(value); }}>
+      actions={<><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" form="text-dialog" className="btn primary" disabled={!valid || busy}>{busy ? <><Spinner size={14} />Saving…</> : "Save"}</button></>}>
+      <form id="text-dialog" className="form" onSubmit={(e) => { e.preventDefault(); if (valid && !busy) onSubmit(value); }}>
         <label className="label">{label}<input data-autofocus className="input" value={value} maxLength={maxLength} onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()} /></label>
         {hint && <p className="muted small">{hint}</p>}
       </form>
@@ -415,7 +420,7 @@ function ConfirmDialog({ title, confirm, busy, onClose, onConfirm, children }: {
 }) {
   return (
     <Dialog title={title} onClose={onClose}
-      actions={<><button type="button" className="btn" data-autofocus onClick={onClose}>Cancel</button><button type="button" className="btn danger" disabled={busy} onClick={onConfirm}>{confirm}</button></>}>
+      actions={<><button type="button" className="btn" disabled={busy} data-autofocus onClick={onClose}>Cancel</button><button type="button" className="btn danger" disabled={busy} onClick={onConfirm}>{busy ? <><Spinner size={14} />Working…</> : confirm}</button></>}>
       <p>{children}</p>
     </Dialog>
   );

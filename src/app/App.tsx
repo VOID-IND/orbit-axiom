@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useReducer, useState } from "react";
 import { useVoid } from "@void-platform/sdk/react";
-import { DocumentStore, storageFromApp } from "../integrations/vdk/store";
+import { DocumentStore, storageFromApp, type LoadedDocument } from "../integrations/vdk/store";
 import { latticeFromApp } from "../integrations/vdk/lattice";
 import { AxiomProvider, type AxiomContext } from "../features/document-manager/context";
 import { DocumentManager } from "../features/document-manager/DocumentManager";
+import { Spinner } from "../components/Spinner";
 import type { JsonObject } from "@void-platform/sdk";
-import { Editor } from "../features/editor/Editor";
 
-type Route = { name: "home" } | { name: "doc"; id: string };
+const Editor = lazy(() => import("../features/editor/Editor").then((m) => ({ default: m.Editor })));
+
+type Route = { name: "home" } | { name: "doc"; id: string; initial?: LoadedDocument };
 
 export function App() {
   const app = useVoid();
@@ -49,8 +51,12 @@ export function App() {
     <AxiomProvider value={value}>
       <a className="skip-link" href="#main">Skip to content</a>
       {route.name === "home"
-        ? <DocumentManager onOpen={(id) => setRoute({ name: "doc", id })} />
-        : <Editor key={route.id} recordId={route.id} focusElement={route.id === deepLink ? app.context.params?.element ?? undefined : undefined} onBack={() => setRoute({ name: "home" })} onOpen={(id) => setRoute({ name: "doc", id })} />}
+        ? <DocumentManager onOpen={(id, initial) => setRoute({ name: "doc", id, initial })} />
+        : (
+          <Suspense fallback={<div className="loading-screen" role="status"><Spinner size={18} /><span>Loading editor…</span></div>}>
+            <Editor key={route.id} recordId={route.id} initialDoc={route.initial} focusElement={route.id === deepLink ? app.context.params?.element ?? undefined : undefined} onBack={() => setRoute({ name: "home" })} onOpen={(id, initial) => setRoute({ name: "doc", id, initial })} />
+          </Suspense>
+        )}
     </AxiomProvider>
   );
 }

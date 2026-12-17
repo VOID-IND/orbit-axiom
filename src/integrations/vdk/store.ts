@@ -241,6 +241,7 @@ export class DocumentStore {
 
   async load(recordId: string): Promise<LoadedDocument> {
     const { index } = await this.readIndex(recordId);
+    const publishedPromise = index.docId ? this.publishedMap(index.docId).catch(() => ({})) : null;
     const chunks = await Promise.all(
       index.chunks.map(async (text) => {
         const ref = parseRef(text);
@@ -253,7 +254,7 @@ export class DocumentStore {
       }),
     );
     const doc = decodeDocument({ index, chunks });
-    const published = await this.publishedMap(doc.id).catch(() => ({}));
+    const published = publishedPromise ? await publishedPromise : await this.publishedMap(doc.id).catch(() => ({}));
     return { recordId, doc, published };
   }
 

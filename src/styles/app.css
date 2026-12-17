@@ -70,7 +70,7 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .card { display: flex; flex-direction: column; border: 1px solid var(--void-border); border-radius: var(--void-radius); background: var(--void-panel); overflow: visible; transition: border-color 100ms; }
 .card:hover, .card:focus-within { border-color: var(--void-muted); }
 .card[data-state="trashed"] { opacity: 0.72; }
-.card.skeleton { height: 200px; background: linear-gradient(90deg, var(--void-panel), var(--void-elevated), var(--void-panel)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+.card.skeleton { height: 200px; background: var(--void-panel); animation: pulse 1.2s ease-in-out infinite; }
 .card-open { display: block; padding: 0; border: 0; border-bottom: 1px solid var(--void-border); border-radius: var(--void-radius) var(--void-radius) 0 0; background: var(--void-bg); }
 .card-open:disabled { opacity: 1; cursor: default; }
 .thumb { display: grid; place-items: center; height: 124px; padding: 8px; }
@@ -131,7 +131,11 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 [data-status="saving"] { color: var(--void-warn); }
 [data-status="error"] { color: var(--void-danger); }
 
-@keyframes shimmer { to { background-position: -200% 0; } }
+.spinner { display: inline-block; flex: none; border: 2px solid var(--void-border); border-top-color: currentColor; border-radius: 50%; animation: spin 650ms linear infinite; }
+.loading-screen { display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; min-height: 160px; color: var(--void-muted); font-size: 13px; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { background: var(--void-panel); } 50% { background: var(--void-elevated); } }
 
 /* ── tablet and phone ── */
 @media (max-width: 960px) {

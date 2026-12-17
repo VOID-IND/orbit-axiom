@@ -7,8 +7,9 @@ import { validateDocument } from "../../core/validation/run";
 import { Dialog } from "../../components/Dialog";
 import { Icon } from "../../components/Icon";
 import { Menu } from "../../components/Menu";
+import { Spinner } from "../../components/Spinner";
 import { getDiagramType } from "../../diagram-types/registry";
-import { CorruptDocumentError, NotFoundError } from "../../integrations/vdk/store";
+import { CorruptDocumentError, NotFoundError, type LoadedDocument } from "../../integrations/vdk/store";
 import { computeLayout, type LayoutAlgorithm } from "../../layout";
 import { EditorSession, parseRecovery, type SaveState } from "../../state/session";
 import { READ_ONLY_HINT, useAxiom } from "../document-manager/context";
@@ -32,35 +33,45 @@ type Load =
 
 interface EditorProps {
   recordId: string;
+  /** Preloaded document from a just-completed create/import, skipping a redundant reload. */
+  initialDoc?: LoadedDocument;
   /** An element to select once the diagram opens (a Lattice or deep link). */
   focusElement?: string;
   onBack: () => void;
-  onOpen: (recordId: string) => void;
+  onOpen: (recordId: string, initial?: LoadedDocument) => void;
 }
 
 /** Loads a document, offers unsaved changes from an earlier session, and hosts the editor. */
-export function Editor({ recordId, focusElement, onBack, onOpen }: EditorProps) {
+export function Editor({ recordId, initialDoc, focusElement, onBack, onOpen }: EditorProps) {
   const { store, notify, prefs } = useAxiom();
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
+  const makeSession = useCallback((loaded: LoadedDocument) => new EditorSession({
+    store, recordId: loaded.recordId, doc: loaded.doc, published: loaded.published, onError: (m) => notify(m, "error"),
+    recovery: {
+      get: () => prefs.get("recovery"),
+      set: (v) => prefs.set("recovery", v as Record<string, unknown>),
+      clear: () => prefs.clear("recovery"),
+    },
+  }), [store, prefs, notify]);
+  const [load, setLoad] = useState<Load>(() => (
+    initialDoc && initialDoc.recordId === recordId
+      ? { kind: "ready", session: makeSession(initialDoc), recovered: null }
+      : { kind: "loading" }
+  ));
   const generation = useRef(0);
+  const usedInitial = useRef(Boolean(initialDoc && initialDoc.recordId === recordId));
 
   const open = useCallback(async () => {
     const mine = ++generation.current;
     setLoad({ kind: "loading" });
     try {
-      const loaded = await store.load(recordId);
-      const slot = await prefs.get("recovery").catch(() => null);
+      const [loaded, slot] = await Promise.all([
+        store.load(recordId),
+        prefs.get("recovery").catch(() => null),
+      ]);
       const recovered = parseRecovery(slot, recordId, loaded.doc.revision);
       const differs = recovered && canonicalJson({ ...recovered, updatedAt: "" }) !== canonicalJson({ ...loaded.doc, updatedAt: "" });
       if (mine !== generation.current) return;
-      const session = new EditorSession({
-        store, recordId, doc: loaded.doc, published: loaded.published, onError: (m) => notify(m, "error"),
-        recovery: {
-          get: () => prefs.get("recovery"),
-          set: (v) => prefs.set("recovery", v as Record<string, unknown>),
-          clear: () => prefs.clear("recovery"),
-        },
-      });
+      const session = makeSession(loaded);
       setLoad({ kind: "ready", session, recovered: differs ? recovered : null });
     } catch (reason) {
       if (mine !== generation.current) return;
@@ -70,9 +81,15 @@ export function Editor({ recordId, focusElement, onBack, onOpen }: EditorProps) 
         : reason instanceof Error ? reason.message : "The diagram could not be opened.";
       setLoad({ kind: "error", message, recoverable: !(reason instanceof NotFoundError) });
     }
-  }, [store, recordId, prefs, notify]);
+  }, [store, recordId, prefs, makeSession]);
 
-  useEffect(() => { void open(); }, [open]);
+  useEffect(() => {
+    if (usedInitial.current) {
+      usedInitial.current = false;
+      return;
+    }
+    void open();
+  }, [open]);
 
   // Leaving the editor saves pending edits first. A conflicted session has nothing it may save.
   const session = load.kind === "ready" ? load.session : null;
@@ -86,7 +103,7 @@ export function Editor({ recordId, focusElement, onBack, onOpen }: EditorProps) 
     };
   }, [session]);
 
-  if (load.kind === "loading") return <div className="editor-msg"><p role="status" className="muted">Opening diagram…</p></div>;
+  if (load.kind === "loading") return <div className="loading-screen" role="status"><Spinner size={18} /><span>Opening diagram…</span></div>;
   if (load.kind === "error") {
     return (
       <div className="editor-msg">
@@ -134,7 +151,7 @@ function isTyping(target: EventTarget | null) {
 
 function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpen }: {
   session: EditorSession; recovered: AxiomDocument | null; focusElement?: string;
-  onBack: () => void; onReload: () => void; onOpen: (recordId: string) => void;
+  onBack: () => void; onReload: () => void; onOpen: (recordId: string, initial?: LoadedDocument) => void;
 }) {
   const { canWrite, notify, download, confirm, prefs: slots } = useAxiom();
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot);
