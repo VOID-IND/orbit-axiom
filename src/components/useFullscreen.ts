@@ -1,51 +1,49 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * Toggles browser fullscreen via the Fullscreen API, falling back to an expanded
- * viewport class when an embedded iframe disallows native fullscreen.
+ * Maximizes the main pane to fill the app viewport and also requests native
+ * browser fullscreen when the host frame permits it.
  */
 export function useFullscreen() {
-  const [nativeFull, setNativeFull] = useState(() => typeof document !== "undefined" && Boolean(document.fullscreenElement));
-  const [expanded, setExpanded] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const hadNative = useRef(false);
 
   useEffect(() => {
     const onChange = () => {
       const active = Boolean(document.fullscreenElement);
-      setNativeFull(active);
-      if (!active) setExpanded(false);
+      if (active) {
+        hadNative.current = true;
+        setIsFullscreen(true);
+      } else if (hadNative.current) {
+        hadNative.current = false;
+        setIsFullscreen(false);
+      }
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
   useEffect(() => {
-    document.documentElement.classList.toggle("app-fullscreen", expanded && !nativeFull);
+    document.documentElement.classList.toggle("app-fullscreen", isFullscreen);
     return () => document.documentElement.classList.remove("app-fullscreen");
-  }, [expanded, nativeFull]);
+  }, [isFullscreen]);
 
-  const isFullscreen = nativeFull || expanded;
-
-  const toggle = useCallback(async () => {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen().catch(() => undefined);
-      setExpanded(false);
-      return;
-    }
-    if (expanded) {
-      setExpanded(false);
-      return;
-    }
-    const el = document.documentElement;
-    if (document.fullscreenEnabled && typeof el.requestFullscreen === "function") {
-      try {
-        await el.requestFullscreen();
-        return;
-      } catch {
-        // Embedded host iframes without allow="fullscreen" reject requestFullscreen; fall back to viewport fill.
+  const toggle = useCallback(() => {
+    setIsFullscreen((prev) => {
+      const next = !prev;
+      if (next) {
+        if (document.fullscreenEnabled && typeof document.documentElement.requestFullscreen === "function") {
+          void document.documentElement.requestFullscreen().catch(() => undefined);
+        }
+      } else {
+        hadNative.current = false;
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => undefined);
+        }
       }
-    }
-    setExpanded(true);
-  }, [expanded]);
+      return next;
+    });
+  }, []);
 
   return { isFullscreen, toggle };
 }
