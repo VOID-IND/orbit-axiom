@@ -5,7 +5,7 @@
   "namespace": "orbit",
   "name": "AXIOM",
   "description": "Structured diagrams, system models and charts. Every element is a typed, editable record with semantic relationships.",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "platformApi": {
     "minimum": "1.2.0",
     "maximumExclusive": "2.0.0"
@@ -32,7 +32,8 @@
       "lattice:write",
       "tools:discover",
       "tools:invoke",
-      "actions:invoke"
+      "actions:invoke",
+      "tools:execute"
     ]
   },
   "storage": {
@@ -203,6 +204,324 @@
         "allow": [
           "get"
         ]
+      }
+    },
+    {
+      "id": "create-diagram",
+      "title": "Create an AXIOM diagram",
+      "description": "Create an editable generic graph in AXIOM. Give each new node a unique short key and name. Edges use new node keys or existing entity IDs as from and to. Preview IDs are temporary. Use committed output for follow-up edits.",
+      "operation": {
+        "type": "planner.v1",
+        "moduleId": "axiom",
+        "collections": [
+          "documents",
+          "chunks"
+        ],
+        "allow": [
+          "create"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "key",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            },
+            "edges": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "title",
+            "nodes"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "recordId": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 80,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "recordId",
+            "title",
+            "revision",
+            "nodes"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "edit-diagram",
+      "title": "Edit an AXIOM diagram",
+      "description": "Edit an active generic graph using the last returned recordId and revision as baseRevision. Rename unpublished nodes by entity id, change title or add nodes and links. Edges use new node keys or existing entity IDs as from and to. Preview IDs are temporary. Use committed output for follow-up edits.",
+      "operation": {
+        "type": "planner.v1",
+        "moduleId": "axiom",
+        "collections": [
+          "documents",
+          "chunks",
+          "history"
+        ],
+        "allow": [
+          "get",
+          "create",
+          "replace",
+          "remove"
+        ],
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "key",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "edges": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "recordId": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36
+            },
+            "baseRevision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "rename": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "recordId",
+            "baseRevision"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "recordId": {
+              "type": "string",
+              "minLength": 36,
+              "maxLength": 36
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "nodes": {
+              "type": "array",
+              "maxItems": 80,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "recordId",
+            "title",
+            "revision",
+            "nodes"
+          ],
+          "additionalProperties": false
+        }
       }
     }
   ]

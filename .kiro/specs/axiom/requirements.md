@@ -93,11 +93,11 @@ editable, searchable and serializable.
 
 ## R10 MCP and agent access
 
-1. Authorized MCP clients SHALL create, inspect and modify documents through a validated, typed operation interface. [M5, Blocked: G1]
+1. Authorized MCP clients SHALL create, inspect and modify documents through a validated, typed operation interface. [M5, local generic graph subset: G1]
 2. A batch SHALL support temporary references, dry run, revision conflicts, idempotency keys, size limits, structured
    errors and atomic application. [M1 engine, M5 exposure]
 3. Every persistent editor operation SHALL have a documented agent operation. [M1, Ready]
-4. Tool enforcement SHALL be server-side and SHALL treat document text as untrusted. [M5, Blocked: G1]
+4. Tool enforcement SHALL be server-side and SHALL treat document text as untrusted. [M5, local generic graph subset: G1]
 
 ## R11 Import and export
 

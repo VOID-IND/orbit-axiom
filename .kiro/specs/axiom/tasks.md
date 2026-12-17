@@ -54,8 +54,8 @@ Legend: `[x]` done and tested, `[ ]` not started, `[~]` blocked by a Core contra
 ## Milestone 5: MCP tools
 
 - [x] 5.1 Operation schemas and batch engine (done in 1.7).
-- [x] 5.2 Read-only `action.v1` tools (`get`, `query`) for agent discovery and reading. Headless reads tested through Core. External MCP client verification pending.
-- [~] 5.3 Agent editing through AXIOM's command engine (G1: raw storage writers would bypass validation).
+- [x] 5.2 Read-only `action.v1` tools (`get`, `query`) for agent discovery and reading. Headless reads tested through Core. Local OAuth MCP discovery verified. Hosted client verification pending.
+- [~] 5.3 Agent editing through AXIOM's command engine (G1). Local OAuth MCP create, edit, retry, conflict and UI reopen verified for generic workspace graphs. Additional diagram families and hosted clients remain pending.
 
 ## Milestone 6: Extended families, import and export
 

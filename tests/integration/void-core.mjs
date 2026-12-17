@@ -1,5 +1,6 @@
 // AXIOM inside a local VOID Core: Market install, editor, reload, Lattice nodes, published elements, links made
 // from inside the app through host.graph, element deep links and trash. Run against examples/orbit-canvas/dev.sh.
+import {exerciseMcp} from "./mcp.mjs";
 import puppeteer from "puppeteer-core";
 
 function localPort(value) {
@@ -64,7 +65,7 @@ if (fresh) {
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Install" && !b.disabled).click());
   await page.waitForFunction(() => document.body.innerText.includes("Approve and install"), { timeout: 30000 });
   const consent = await page.evaluate(() => document.body.innerText);
-  for (const scope of ["storage:write", "lattice:inspect", "lattice:write", "tools:discover", "tools:invoke", "actions:invoke"]) if (!consent.includes(scope)) throw new Error(`Consent screen does not list ${scope}.`);
+  for (const scope of ["storage:write", "lattice:inspect", "lattice:write", "tools:discover", "tools:invoke", "actions:invoke","tools:execute"]) if (!consent.includes(scope)) throw new Error(`Consent screen does not list ${scope}.`);
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Approve and install").click());
   await sleep(3000);
 }
@@ -95,7 +96,7 @@ ok("created a diagram from a template; it opens in the editor, saved through Cor
 await page.goto(`${WEB}/dashboard/market/orbit.axiom`, { waitUntil: "domcontentloaded" });
 const toolsPath = `/extension-host/workspaces/${ws}/tools`;
 const tools = (await api(toolsPath)).data.items.filter(t => t.installation_id === mod.installation_id);
-if (tools.length !== 4) throw Error("Expected four consented AXIOM tools");
+if (tools.length !== 6) throw Error("Expected six consented AXIOM tools");
 const {installation_revision, artifact_digest} = tools[0];
 const invoke = (tool, command, extra = {}) => api(`${toolsPath}/${mod.installation_id}/${tool}/invoke`, {
   method: "POST", body: JSON.stringify({installation_revision,artifact_digest,command,...extra})
@@ -231,6 +232,9 @@ const after = await until(async () => { const g = await lattice(); return g.node
 if (after.edges.some((e) => e.source === published.element.id || e.target === published.element.id)) throw new Error("Links of the deleted element remain.");
 ok("deleting a diagram permanently removes it, its published elements and their links from Lattice");
 
+await exerciseMcp({page, origin:new URL(API).origin,workspace_id:ws,installation_id:mod.installation_id,
+  session:await page.evaluate(()=>sessionStorage.getItem("void_access_token")||localStorage.getItem("void_access_token")),
+  appUrl,appFrame,ok});
 console.log(errors.length ? `page errors: ${errors.join(" | ")}` : "no page errors");
 await page.screenshot({ path: ".void/e2e/axiom-in-core.png" });
 await browser.close();

@@ -121,7 +121,7 @@ creates a new identity and strips publication choices before storage. See void.m
 
 Core dispatches module-specific action.v1 tools without opening a frame. Document indexes allow get and query.
 Immutable chunks allow get only. See [the agent protocol](../../../docs/RELEASE.md). The editor owns validation,
-layout, idempotent editing and undo. A future isolated planner must enforce those invariants before agent editing.
+layout, idempotent editing and undo. The separate src/tools.ts planner reuses the command engine and codec for generic workspace edits. Core validates the reviewed plan and commits the index, chunks and edit history atomically.
 
 ## 10. Security
 

@@ -1,6 +1,6 @@
 # AXIOM feature and format compatibility
 
-AXIOM version 0.4.2 local candidate. Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
+AXIOM version 0.5.0 local candidate with ADR 0035. Requires a VOID host at Core migration 0038 or later. The matrix lists what works today. Everything else is marked as
 planned or blocked and is not shown as working in the app.
 
 Status values: **Works** is implemented and tested. **Planned** is scheduled, with the milestone in brackets.
@@ -80,7 +80,7 @@ Status values: **Works** is implemented and tested. **Planned** is scheduled, wi
 | Trash hides diagrams, children and links in updated Core. Restore reveals them with the same IDs. Archive stays visible. Permanent delete removes them | Works (tested in Core) |
 | Custom relationship predicates in Lattice | Blocked (G6) |
 | MCP read access | Four tools discovered through Core. Workspace query, chunk get, denied chunk query and stale revision tested with the app closed. External MCP client and project invocation pending |
-| MCP editing through AXIOM's rules | Blocked (G1) |
+| MCP editing through AXIOM's rules | Works locally for active workspace generic graphs via planner.v1. Other families, project edits and hosted ChatGPT remain pending. |
 
 ## Formats
 

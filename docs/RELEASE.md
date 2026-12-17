@@ -1,4 +1,4 @@
-# AXIOM 0.4.2 verification and release guide
+# AXIOM 0.5.0 verification and release guide
 
 ## Try the editor
 
@@ -40,7 +40,43 @@ For project tools include the authorized project ID. Never substitute a workspac
 These tools read installation storage in the authorized partition. The active filter is a client choice,
 not an access boundary. They can read unpublished content including archived records. Publication controls
 Lattice visibility separately. Chunk enumeration and all writes are excluded from the reviewed actions.
-A future isolated planner must enforce command validation and transaction semantics before editing is safe.
+## Create and edit through MCP
+
+The separate planner.v1 tools require tools:execute consent and storage write access.
+Use discover_extension_tools then invoke_extension_tool with pinned IDs as above.
+For create-diagram pass this command.
+
+```json
+{"op":"plan","key":"checkout-create-01","dryRun":false,"input":{"title":"Checkout","nodes":[{"key":"a","name":"Store"},{"key":"b","name":"API"}],"edges":[{"from":"a","to":"b"}]}}
+```
+
+Use the committed output recordId, revision and node IDs for edit-diagram.
+
+```json
+{"op":"plan","key":"checkout-edit-01","input":{"recordId":"<recordId>","baseRevision":1,"title":"Checkout v2","rename":[{"id":"<API node ID>","name":"Gateway"}],"nodes":[{"key":"c","name":"Orders"}],"edges":[{"from":"<API node ID>","to":"c"}]}}
+```
+
+Preview with dryRun true. Ignore preview IDs. Retry an identical commit with the same key.
+On conflict refresh before proposing another edit. Only active workspace generic graphs are
+editable. Edits support retitling, unpublished node renames and additions of nodes and links.
+No deletions, published node renames, automatic layout or project writes. At most 14 existing
+chunks and 32 total storage changes per edit. The runner also enforces byte limits.
+
+### Disposable integration test
+
+From this repo on macOS with Chrome, Node 24, local Core dependencies and the README bootstrap complete,
+run the following in one terminal. Use a fresh instance for each run.
+
+```sh
+(cd ../../void/tools/isolated-runtime && npm ci --ignore-scripts)
+npm run build
+ISOLATED_TOOLS_ENABLED=true VOID_CANVAS_INTELLIGENCE_DEMO=1 VOID_APP_RUNTIME_DEMO=1 VOID_APP_DIR="$PWD" bash ../../void/examples/orbit-canvas/dev.sh
+```
+
+In another terminal here run `node tests/integration/void-core.mjs`. Stop the demo with Ctrl+C.
+The test installs the package, grants OAuth scopes using PKCE, calls /mcp with AXIOM closed,
+then opens the editor to verify three nodes and two links. This uses a local protocol client.
+Live ChatGPT has not been connected.
 
 ## Hardening evidence
 
@@ -66,7 +102,7 @@ introducing archive expansion and workbook parsing into the frame.
 Local candidate results were 260 passing unit and storage tests, 30 Chrome checks and 18 disposable Core
 checks. The Core run used a fresh local PostgreSQL database. It installed the app from Market, queried it after
 leaving the editor, rejected a chunk query and a stale revision, then checked Lattice publication, linking,
-reload, trash and permanent deletion. The test used the Core REST invoker. A separate MCP client is still pending.
+reload, trash and permanent deletion. The test used the Core REST invoker. The 0.5.0 local test additionally exercises OAuth MCP.
 
 Chrome coverage includes dialog focus return, keyboard waypoints, drag and undo, read-only controls, responsive
 layouts and export previews. Before public release, manually verify screen reader announcements, zoom at 200%,
@@ -80,8 +116,8 @@ high contrast, touch handles and reduced motion on target devices.
       in both shells and VOID_CANVAS_PG_PORT for the fixture. Keep these ports dedicated to the test.
 - [ ] Commit the generated app directory alongside its sources. Pack from the exact linked repository commit,
       record SHA-256, submit the package and compare the reviewed digest in VOID Control.
-- [ ] Test both clean install and upgrade from 0.4.1. Inspect consent and ensure cancellation keeps old access.
+- [ ] Test both clean install and upgrade from 0.4.2. Inspect consent and ensure cancellation keeps old access.
 - [ ] With an authenticated MCP client verify workspace and project reads, foreign scope denial, stale pins,
-      disabled tools and revocation. Confirm no tool can write. Check the audit trail.
+      disabled tools and revocation. Confirm only the two consented planners can write, and neither can write after revocation. Check the audit trail.
 - [ ] Verify host prompts for approved and declined downloads, reopen saved files and run the accessibility checks.
 - [ ] Check rollback, uninstall and reinstall in a disposable workspace. Confirm retained data and Lattice visibility.
