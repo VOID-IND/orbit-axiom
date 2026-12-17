@@ -175,7 +175,7 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
   const { doc } = snap;
   const flow = useReactFlow();
   const narrow = useNarrow();
-  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen();
+  const { isFullscreen, toggle: toggleFullscreen } = useFullscreen((msg) => notify(msg, "info"));
   const type = getDiagramType(doc.type);
   const pages = useMemo(() => [...doc.pages].sort((a, b) => a.order - b.order), [doc.pages]);
 
@@ -629,11 +629,6 @@ function EditorShell({ session, recovered, focusElement, onBack, onReload, onOpe
         <div className="editor-body">
           {leftOpen && leftPanel}
           <main id="main" className="editor-canvas" aria-label={`Canvas, page ${pages.find((p) => p.id === pageId)?.name ?? ""}`}>
-            {isFullscreen && (
-              <button type="button" className="btn small-btn fullscreen-exit" onClick={() => toggleFullscreen()} aria-label="Exit fullscreen" title="Exit fullscreen">
-                <Icon name="minimize" size={14} /><span>Exit fullscreen</span>
-              </button>
-            )}
             {type?.view === "sequence" ? <SequenceView /> : <Canvas />}
             {type?.view !== "sequence" && [...Object.values(doc.placements), ...Object.values(doc.annotations), ...Object.values(doc.charts)].every((p) => p.pageId !== pageId) && (
               <div className="canvas-empty" aria-hidden={!canWrite}>

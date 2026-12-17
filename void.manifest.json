@@ -5,7 +5,7 @@
   "namespace": "orbit",
   "name": "AXIOM",
   "description": "Structured diagrams, system models and charts. Every element is a typed, editable record with semantic relationships.",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "platformApi": {
     "minimum": "1.2.0",
     "maximumExclusive": "2.0.0"
